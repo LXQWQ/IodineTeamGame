@@ -316,6 +316,18 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
 .pass-text{text-align:center;font-size:1rem;font-weight:800;margin-bottom:4px}
 .pass-sub{text-align:center;font-size:.76rem;color:var(--text2);line-height:1.6}
 
+.intel{width:100%;margin-top:7px;padding:12px 14px;background:var(--surf);border:1px solid var(--line2);border-radius:10px;min-height:105px}
+.intel h3{font-size:.8rem;color:var(--gold);margin-bottom:5px}
+.intel p{font-size:.73rem;color:var(--text2);line-height:1.7;overflow-wrap:anywhere}
+.intel .verdict{color:var(--text);font-weight:700}
+.intel button{margin-top:8px;padding:8px 14px;border:1px solid var(--ok);border-radius:8px;color:var(--ok);font-weight:700}
+.intel button:disabled{opacity:.4;cursor:not-allowed}
+.economy-panel{padding:8px 13px;border:1px solid var(--line);border-radius:10px;background:var(--surf)}
+.economy-panel summary{cursor:pointer;font-size:.73rem;color:var(--gold);font-weight:700}
+.economy-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;font-size:.73rem;color:var(--text2)}
+.board-tip{font-size:.65rem;color:var(--text2);text-align:center;padding:3px}
+@media(max-width:640px){.intel{min-height:100px;padding:10px}.economy-grid{grid-template-columns:1fr}.intel button{width:100%;min-height:42px}}
+
 /* 响应式 */
 @media (max-width:1080px){
     .main{grid-template-columns:170px minmax(0,1fr)}
@@ -403,6 +415,7 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
         <button data-diff="medium" class="on">中等</button>
         <button data-diff="hard">困难</button>
       </div>
+      <div class="hint-sm">简单侧重单次部署；中等联合规划本回合；困难还会预判对手回应和随机渗透风险。</div>
     </div>
 
     <div class="field">
@@ -457,12 +470,16 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
     </div>
   </div>
 
+  <details class="economy-panel"><summary>⚡ 补给明细 · 查看产出、维护与追赶补给</summary><div class="economy-grid" id="economyDetails"></div></details>
+
   <div class="main">
     <div class="roster" id="roster"></div>
 
     <div class="board-wrap">
       <canvas id="board" width="700" height="700"></canvas>
       <div class="legend" id="legend"></div>
+      <div class="board-tip">点格子查看详情 · 选兵后悬停预览；触屏点格子后确认部署</div>
+      <section class="intel" aria-label="格子详情与落子预览"><div id="cellDetails"></div><button id="btnPreviewDeploy" hidden>确认部署到此格</button></section>
     </div>
 
     <div class="logbox">
@@ -491,32 +508,32 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
         <h3>目标</h3>
         <p>占领敌方<b>首都</b>（棋盘对角的高亮格），或在任一回合结束时掌控 <b>80%</b> 以上的格子（121 格的 80% ≈ 97 格）。</p>
         <p>80% 很难靠铺地铺到，多数对局要靠<b>斩首</b>或打满 30 回合比领地——真打起来是拉锯战。</p>
-        <p>若打满 <b>30 回合</b>，领地更多的一方获胜。</p>
+        <p>双方完成第 <b>30 回合</b>后，领地更多的一方获胜；先后手各有 30 次行动。</p>
       </div>
       <div class="rule-sec">
         <h3>回合流程</h3>
-        <p><b>① 补给</b>：按领地自动获得资源。<b>光占格子只有一点产出</b>——王城 +8，驻了<b>资源兵</b>的领地 +3，<b>没驻资源兵的领地只 +1</b>。</p>
+        <p><b>① 补给</b>：双方首回合使用起始的 50 资源，不额外补给；之后按领地自动获得资源。酸碱的 pH 额外产出每次最多 +6。<b>光占格子只有一点产出</b>——王城 +8，驻了<b>资源兵</b>的领地 +4，<b>没驻资源兵的领地只 +1</b>。</p>
         <p>也就是说：<b>占得多不等于赚得多</b>，你得往地里派资源兵才有钱。每个资源兵 cost 14、每方最多 4 个，还只占 1 点战力——派多了前线就没人了。</p>
-        <p>每个单位 1 资源维护费，领地超过 12 格后每多一格再加 0.5（越大的版图越难养）。资源上限 <b>120</b>，囤不出天价。</p>
-        <p><b>② 补偿</b>：领土落后方按差距获得补给（最多 +20），被压制时仍有翻盘资金。</p>
+        <p>每个单位 1 资源维护费，领地超过 12 格后每多一格再加 0.5（酸碱）或 0.4（其他模式）（越大的版图越难养）。资源上限 <b>120</b>，囤不出天价。</p>
+        <p><b>② 补偿</b>：领土落后方按差距获得补给（最多 +14），被压制时仍有翻盘资金。</p>
         <p><b>③ 部署</b>：每回合最多部署 2 个（首回合双方各只能部署 1 个），只能放在自己的领地，或与自己领地相邻的中立格。</p>
         <p><b>④ 反应</b>：相邻的敌对单位交战，按战力从高到低结算，胜者吞并对方格子。<b>每个单位每回合只交战一次</b>。</p>
         <p><b>⑤ 行军</b>：自带「行军」特性的单位会自动朝敌方首都方向推进 1 格（只走空地，不主动闯敌境），<b>移动后只占据落脚的那一格，不再向外同化</b>。</p>
         <p><b>⑥ 同化</b>：存活的单位把相邻的<b>中立空地</b>转化为自己的领土。</p>
-        <p><b>⑦ 渗透</b>：单位会把周围 6 格里<b>没有驻兵</b>的格子「环境」往自己这侧推——几级兵就能同时影响几格（强蚀/氧化再多 1 格）。同一格被渗透 4 次即易主。</p>
+        <p><b>⑦ 渗透</b>：单位会把周围 6 格里<b>没有驻兵</b>的格子「环境」往自己这侧推——几级兵就能同时影响几格（强蚀/氧化再多 1 格）。普通敌方空地累计 4 点压力即易主，中立空地需 3 点，空王城需 8 点；多支兵可以在同一阶段叠加。双方每次结束部署时，都会结算全场双方单位。</p>
         <p>这条很关键：敌方没放兵的空地，靠部队在旁边施压就能一步步拿下来，不会出现「明明围住了却打不动」的死局。看棋盘底色就能看出压力方向。</p>
       </div>
       <div class="rule-sec">
         <h3>战力计算：攻防分离</h3>
         <p>每个兵种有<b>攻击 ⚔</b> 与 <b>防御 🛡</b> 两个独立数值，不再成正比。</p>
-        <p><b>攻击 ≥ 对方防御 × 1.05 → 击杀对方</b>；反之对方也击杀了你 → <b>同归于尽</b>；双方都打不穿 → <b>僵持</b>（各自活下来，谁也不掉格）。</p>
-        <p>双方都会额外获得：环境加成（最多 ±1.5）、本土驻防 +1、自家首都 +2.5。</p>
+        <p><b>攻击 &gt; 对方防御 × 1.05 → 击杀对方</b>；反之对方也击杀了你 → <b>同归于尽</b>；双方都打不穿 → <b>僵持</b>（各自活下来，谁也不掉格）。</p>
+        <p>双方都会额外获得：环境加成（最多 ±1.5）、本土驻防 +1、自家首都 +2.8。</p>
         <p>所以：<b>高攻低防的兵能一刀劈开坦克，但也会被任何一支杂兵反杀；坦克打不死人，却能把整条线卡住。</b>僵持要靠夹击、支援、穿刺来破。</p>
       </div>
       <div class="rule-sec">
         <h3>兵种与特性（每阵营 10 种）</h3>
         <p><b>扩张</b>：部署时立刻同化 1 格相邻中立地。便宜、铺地快。</p>
-        <p><b>资源兵</b>：<b>它驻守的那一格领地恢复全额产出（+3，其余空地只有 +1）</b>。每方最多同时驻留 <b>4 个</b>。本身战力极弱，是纯粹的「经济投资」——占 2 个部署位、花 28 资源，换每回合 +8 的长期收益。</p>
+        <p><b>资源兵</b>：<b>它驻守的那一格产出 +4，其余普通领地产出 +1</b>。每方最多同时驻留 <b>4 个</b>。本身战力极弱，是纯粹的「经济投资」——在既有普通领地上每个净增收 +2（增产 3，扣维护 1），不计扩地与环境变化时需 7 次补给回本。</p>
         <p><b>缓冲</b>：削弱对方环境加成一半。守土型，别指望它杀人。</p>
         <p><b>先锋</b>：<b>离本王城越远攻击越高</b>（每格 +0.16）——推得越深越致命，但脱离本土也没有驻防加成。</p>
         <p><b>行军</b>：每回合自动朝敌方首都推进 1 格，不花部署次数。<b>只占落脚格、不再同化</b>——它是一支「会走路的占点兵」，铺得动但打不开局面。</p>
@@ -524,25 +541,25 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
         <p><b>守土</b>：<b>越靠近本王城防御越高</b>（每格 +0.18，<b>最多 +0.9</b>）——回防很硬，但不再是绝对防御。每方<b>最多同时驻留 2 个守土单位</b>：围一圈坦克把王城封死的老套路已经行不通。</p>
         <p><b>支援</b>：相邻友军攻击 +0.8（最多 +2）。本身很脆，但它能把一支杂兵变成破防线。</p>
         <p><b>穿刺</b>：无视目标 <b>45%</b> 的<b>基础防御</b>——配合夹击，它是唯一能正面拆开守土坦克的兵。</p>
-        <p><b>强蚀</b>：同化范围 ×2，且「缓冲」对强蚀无效。</p>
+        <p><b>强蚀</b>：相邻同化数量 ×2（最多 6 格），且「缓冲」对强蚀无效。击杀后的连带夺地不影响王城。</p>
         <h3>全局机制：两面夹击</h3>
         <p>目标被<b>两支以上敌军</b>贴身时，每多一支就<b>防御 −1.2</b>。所以再贵的顶级兵被围住也会被啃掉——这就是「不计得失全押」不再稳赢的原因。</p>
         <h3>全局机制：王城驻防</h3>
-        <p>首都格自带 <b>+2.8 驻防加成</b>。守城坦克贴在自己王城上，总防御约 <b>11.7</b>（环境拉满时 <b>14.4</b>）：单支穿刺只削掉 3.15，远远不够；<b>要打穿王城守军，至少从三面围住（连同攻击者共 3 支己方贴住王城）并且带穿刺兵</b>——两面围城的穿刺会差一口气，非穿刺兵即使围满也啃不动。</p>
+        <p>首都格自带 <b>+2.8 驻防加成</b>。守城坦克贴在自己王城上，总防御约 <b>11.7</b>（环境拉满时 <b>13.2</b>）：单支穿刺只削掉 3.15，远远不够；<b>要打穿王城守军，至少从三面围住（连同攻击者共 3 支己方贴住王城）并且带穿刺兵</b>——两面围城的穿刺会差一口气，非穿刺兵即使围满也啃不动。</p>
         <h3>全局机制：围攻王城</h3>
         <p>敌方王城格<b>没有驻兵</b>时也能被「渗透」拿下，但需要<b>两倍</b>压力（累积 8 次）。贴着王城的部队每回合都会往里施加压力 —— 所以单纯用坦克围住自己的王城并不安全：要么放兵守城（会被打），要么看着它被一点点围下来。</p>
         <h3>AI 会做什么</h3>
-        <p>AI 每回合先判断局势，日志里会打出这一回合的战术：<b>回防固守 / 集中兵力破城 / 压境斩首 / 扩张铺地</b>。<b>集中兵力</b>时它会把部队刻意摞在同一路去吃夹击、优先带穿刺兵拆墙，而不是把兵撒得到处都是。</p>
+        <p>AI 会判断<b>回防固守 / 集中兵力破城 / 压境斩首 / 扩张铺地</b>。中等难度联合规划同回合两次部署，按真实战斗、行军、同化和渗透结算比较局势；困难难度还会预判对手的强力回应，并用不同随机样本检查风险。它会考虑空城围攻、夹击与支援、剩余回合和补给回报，也可保留资源不出兵。战报会显示战术和推演局面数。</p>
       </div>
       <div class="rule-sec">
         <h3>三种模式</h3>
-        <p><b>酸碱中和</b>：每格有 pH（0–14）。pH 离 7 越远，驻守加成越高（最多 +1.5）。pH=7 的格子会恢复中立。</p>
-        <p><b>电化学</b>：每格有电势。电势绝对值越高，驻守加成越多（最多 +1.5）。</p>
-        <p><b>元素争霸</b>：场上散布野元素格，站在本族亲和元素上 +1.5，拮抗元素 −1.5。野元素会逐回合消退，僵持会被打破——这个模式偏消耗战，多数对局由领地判定。</p>
+        <p><b>酸碱中和</b>：每格有 pH（0–14）。pH 离 7 越远，驻守加成越高（最多 +1.5）。无驻兵且非王城的近中性格会恢复中立。pH 描述环境酸碱性，不直接代表酸或碱本身的强弱。</p>
+        <p><b>电化学</b>：每格有电势。电势绝对值越高，驻守加成越多（最多 +1.5）。负向为阳极阵营、正向为阴极阵营的游戏环境方向；数值是玩法抽象，并非真实电池电压。</p>
+        <p><b>元素争霸</b>：场上散布野元素格，站在本族亲和元素上 +1.5，拮抗元素 −1.5。野元素亲和只是一种游戏地形效果，不表示元素会凭空转化。野元素会逐回合消退，僵持会被打破——这个模式偏消耗战，多数对局由领地判定。</p>
       </div>
       <div class="rule-sec">
         <h3>操作</h3>
-        <p>点单位卡选中 → 点棋盘高亮格部署。卡面直接显示 <b>⚔攻击 / 🛡防御</b>，费用在右上。快捷键：<code>1–9</code> 选单位、<code>Space</code> 结束部署、<code>Esc</code> 取消选中、<code>Ctrl+Z</code> 撤销。</p>
+        <p>点单位卡选中 → 点棋盘高亮格部署。卡面直接显示 <b>⚔攻击 / 🛡防御</b>，费用在右上。快捷键：<code>1–9、0</code> 选单位、<code>Space</code> 结束部署、<code>Esc</code> 取消选中、<code>Ctrl+Z</code> 撤销。</p>
         <p>人机对战可在开局选择<b>执哪一方</b>：选了后手就先看 AI 走，你的阵营在顶部 HUD 会标高亮。</p>
       </div>
     </div>
@@ -589,7 +606,12 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
    ============================================================ */
 const $  = s => document.querySelector(s);
 const clamp = (v,a,b) => v<a?a:(v>b?b:v);
-const rnd = n => Math.floor(Math.random()*n);
+// 规则随机数随存档保存；绘制和预览不会改变未来的对局结果。
+function gameRandom(){
+    G.rng = (Math.imul(G.rng >>> 0, 1664525) + 1013904223) >>> 0;
+    return G.rng / 4294967296;
+}
+const rnd = n => Math.floor(gameRandom()*n);
 const now = () => performance.now();
 
 /* ============================================================
@@ -597,7 +619,7 @@ const now = () => performance.now();
    ============================================================ */
 const COLS = 11, ROWS = 11;
 const START_RES = 50;          // 起始资源（够买 1 个中阶兵，买不起顶级兵 → 抑制开局裸奔压家）
-const START_RES_P2 = 50;   // 双方同资源；先手约 +5~8% 回合优势（自对弈实测），换取完全对称的规则
+const START_RES_P2 = 50;       // 双方首回合都使用起始资源，第二回合起才获得补给
 const KILL_MARGIN = 1.05;      // 要打死对方，攻击必须超过其防御的 1.05 倍
 const FLANK_PENALTY = 1.2;     // 两面夹击：目标每多一个相邻敌军，防御 −1.2
 const HOME_PER_TILE = 0.18;    // 守土：离本王城每近 1 格，防御 +
@@ -608,8 +630,8 @@ const HOME_BONUS_CAP = 0.9;    // 守土加成上限：原 (8-dOwn)×0.18 最高
 const HOME_UNIT_CAP = 2;       // 每方同时最多驻留的守土单位：直接封掉「王城围一圈坦克」
 const CAP_SIEGE_MULT = 2;      // 围攻首都：无驻兵的首都格要累积 2 倍渗透压力才会易主
 const MAX_DEPLOY = 2;
-const FIRST_TURN_DEPLOY = 1;   // 先手首回合只部署 1 个，抑制滚雪球
-const CAP_DEF = 2.8;           // 首都驻防加成：贴城守军总防 ~11.7~14.4，穿刺要从三面围住才打得穿
+const FIRST_TURN_DEPLOY = 1;   // 首回合双方都只部署 1 个
+const CAP_DEF = 2.8;           // 首都驻防加成：守土兵总防 11.7~13.2
 const ENV_CAP = 1.5;           // 环境加成上限：低于任何一档战力，避免"便宜单位靠环境碾压"
 const WIN_RATIO = 0.80;        // 121 格的 80% ≈ 97 格：领地速胜极难，逼出真正的拉锯
 const TURN_LIMIT = 30;
@@ -631,7 +653,7 @@ const MODES = {
             {name:'酸方', color:'#f43f5e', light:'#fda4af', glyph:'酸',
              units:[
                 unit('H2CO3','碳酸','H₂CO₃',10,1,2.0,2.5,'expand','扩张','部署时同化 1 格中立地','🧪'),
-                unit('H2O','水','H₂O',14,1,1.2,1.6,'harvest','资源兵','驻守的领地恢复全额产出（+3，每方限 4 个）','💧'),
+                unit('H2O','水','H₂O',14,1,1.2,1.6,'harvest','资源兵','驻守格产出 +4，每方限 4 个','💧'),
                 unit('HAc','醋酸','CH₃COOH',16,2,2.6,3.6,'buffer','缓冲','削弱对方环境加成一半','🧪'),
                 unit('HCl','盐酸','HCl',22,2,4.6,1.8,'vanguard','先锋','离本王城越远攻击越强','🧪'),
                 unit('H2SO3','亚硫酸','H₂SO₃',28,3,3.0,3.2,'march','行军','每回合自动向敌方推进 1 格','🧪'),
@@ -644,7 +666,7 @@ const MODES = {
             {name:'碱方', color:'#3b82f6', light:'#93c5fd', glyph:'碱',
              units:[
                 unit('Na2CO3','碳酸钠','Na₂CO₃',10,1,2.0,2.5,'expand','扩张','部署时同化 1 格中立地','⚪'),
-                unit('H2O','水','H₂O',14,1,1.2,1.6,'harvest','资源兵','驻守的领地恢复全额产出（+3，每方限 4 个）','💧'),
+                unit('H2O','水','H₂O',14,1,1.2,1.6,'harvest','资源兵','驻守格产出 +4，每方限 4 个','💧'),
                 unit('NH3','氨水','NH₃·H₂O',16,2,2.6,3.6,'buffer','缓冲','削弱对方环境加成一半','💨'),
                 unit('NaOH','氢氧化钠','NaOH',22,2,4.6,1.8,'vanguard','先锋','离本王城越远攻击越强','⚪'),
                 unit('BaOH2','氢氧化钡','Ba(OH)₂',28,3,3.0,3.2,'march','行军','每回合自动向敌方推进 1 格','⚪'),
@@ -673,13 +695,15 @@ const MODES = {
         },
         tint(h){ // 单元格底色（按 pH）
             const p = clamp(h.ph==null?7:h.ph, 0, 14);
-            const t = p/14;
-            const r = Math.round(244 - t*185), g = Math.round(63 + t*66), b = Math.round(94 + t*152);
+            const stops=[[0,[239,68,68]],[3,[245,158,11]],[7,[34,197,94]],[10,[6,182,212]],[14,[59,130,246]]];
+            const i=Math.max(1,stops.findIndex(stop=>p<=stop[0]));
+            const lo=stops[i-1], hi=stops[i], t=(p-lo[0])/(hi[0]-lo[0]);
+            const [r,g,b]=lo[1].map((v,k)=>Math.round(v+(hi[1][k]-v)*t));
             return `rgba(${r},${g},${b},`;
         },
         legendBar:'linear-gradient(90deg,#ef4444,#f59e0b,#22c55e,#06b6d4,#3b82f6)',
-        legend:[['pH 0–3 强酸',   '#ef4444'],['pH 4–6 弱酸','#f59e0b'],
-                ['pH 7 中性',    '#22c55e'],['pH 8–10 弱碱','#06b6d4'],['pH 11–14 强碱','#3b82f6']],
+        legend:[['pH 0–3 酸性高',   '#ef4444'],['pH 4–6 酸性','#f59e0b'],
+                ['pH 7 中性',    '#22c55e'],['pH 8–10 碱性','#06b6d4'],['pH 11–14 碱性高','#3b82f6']],
     },
 
     'electrochem': {
@@ -716,7 +740,7 @@ const MODES = {
         envBonus(h){ return Math.min(ENV_CAP, Math.abs(h.potential||0) * 0.75); },
         envText(h){ const p = h.potential||0; return 'E '+ (p>0?'+':'') + p.toFixed(1) + 'V'; },
         nudge(h, owner){
-            h.potential = clamp((h.potential||0) + (owner===1?0.6:-0.6), -2, 2);
+            h.potential = clamp((h.potential||0) + (owner===1?-0.6:0.6), -2, 2);
         },
         neutralized(h){ return Math.abs(h.potential||0) < 0.15; },
         influence(h, owner){
@@ -772,22 +796,35 @@ const MODES = {
             return good ? ENV_CAP : (bad ? -ENV_CAP : 0);
         },
         envText(h){ return h.wildElement ? h.wildElement : '—'; },
-        nudge(h){ if (h.wildElement && Math.random()<0.35) h.wildElement = null; },
+        nudge(h){ if (h.wildElement && gameRandom()<0.35) h.wildElement = null; },
         influence(h, owner){
             // 野元素被邻近势力逐步同化（每回合 50% 概率换成本族亲和元素）
             // 不做必然转化：元素模式没有连续量，瞬间倒戈会让渗透过强
-            if (Math.random() < 0.5) h.wildElement = owner===1 ? 'Na' : 'Cl';
+            if (gameRandom() < 0.5) h.wildElement = owner===1 ? 'Na' : 'Cl';
         },
         neutralized(){ return false; },
         tint(h){
             if (!h.wildElement) return 'rgba(148,163,184,';
-            return h.wildElement==='Li'||h.wildElement==='Na'||h.wildElement==='K'
-                ? 'rgba(244,63,94,' : 'rgba(34,197,94,';
+            if (['Li','Na','K'].includes(h.wildElement)) return 'rgba(244,63,94,';
+            if (['F','Cl','Br'].includes(h.wildElement)) return 'rgba(34,197,94,';
+            return 'rgba(148,163,184,';
         },
         legendBar:'linear-gradient(90deg,#f43f5e,#a855f7,#22c55e)',
         legend:[['碱金属格','#f43f5e'],['惰性/其他','#94a3b8'],['卤素格','#22c55e']],
     },
 };
+
+// 模式分别配置经济，避免酸碱的额外环境产出套用到其他模式。
+const ECONOMIES = {
+    'acid-base': {bare:1, harvest:4, landUpkeep:0.5, phCap:6},
+    electrochem: {bare:1, harvest:4, landUpkeep:0.4, phCap:0},
+    element: {bare:1, harvest:4, landUpkeep:0.4, phCap:0},
+};
+// 水在这里承担游戏中的补给角色，三个模式共用同一成本与数量限制。
+for (const mode of Object.values(MODES)) for (const side of mode.sides){
+    if (!side.units.some(u=>u.ability==='harvest'))
+        side.units.splice(1, 0, unit('H2O','水','H₂O',14,1,1.2,1.6,'harvest','资源兵','驻守格产出 +4，每方限 4 个','💧'));
+}
 
 const WILD_POOL = ['Li','Na','K','F','Cl','Br','He','Ne','Ar','C','O','S','Fe','Si'];
 
@@ -836,27 +873,33 @@ const SIM = { on:false };   // 批量自对弈时跳过渲染/存档（仅调试
 
 /* 对局内的异步定时器统一托管：重开/回菜单时一并清理，避免回调打到已清空的 G 上 */
 const GAME_TIMERS = new Set();
+let aiRunId = 0, aiJob = null;
 function gset(fn, ms){
     const id = setTimeout(()=>{ GAME_TIMERS.delete(id); fn(); }, ms);
     GAME_TIMERS.add(id);
     return id;
 }
 function clearGameTimers(){
+    aiRunId++; aiJob = null;
     GAME_TIMERS.forEach(id=>clearTimeout(id));
     GAME_TIMERS.clear();
 }
 const UI = {
     mode: 'acid-base', vsAI: true, diff: 'medium', pass: true, side: 1,
-    sel: -1, hover: null, legal: new Set(),
+    sel: -1, hover: null, inspect: null, legal: new Set(),
     fx: [], shake: 0, flash: null,
     sound: true, raf: 0, dirty: true,
     logSeq: 0,
 };
 
 function newGame(modeKey, vsAI, diff, pass, humanSide){
+    clearGameTimers(); pendingSwitch = false;
+    aiLastSearch = null;
+    if (!SIM.on) $('#logList').replaceChildren();
     const M = MODES[modeKey];
     G = {
         mode: modeKey, vsAI, diff, pass, humanSide: humanSide===2 ? 2 : 1,
+        rng: (Math.random()*4294967296) >>> 0,
         hexes: [], cur: 1, turn: 1, phase:'deploy',
         deployed: 0, over:false, winner:0, reason:'',
         players:[
@@ -880,22 +923,22 @@ function newGame(modeKey, vsAI, diff, pass, humanSide){
         const h = G.hexes[p.r][p.c];
         h.owner = owner; h.cap = owner;
         h.ph = M.phOf ? M.phOf(owner) : 7;
-        h.potential = owner===1 ? 1.2 : -1.2;
+        h.potential = owner===1 ? -1.2 : 1.2;
         // 周边 2 格也归本方
-        neighbors(p.c,p.r).slice(0,2).forEach(n=>{
+        neighbors(p.c,p.r).slice(owner===1?0:3,owner===1?2:5).forEach(n=>{
             const nh = G.hexes[n.row][n.col];
             if (nh.owner===0){ nh.owner=owner; nh.ph = M.phOf?M.phOf(owner):7;
-                nh.potential = owner===1?1.2:-1.2; }
+                nh.potential = owner===1?-1.2:1.2; }
         });
     });
     // 元素模式撒野元素
     if (modeKey==='element'){
         for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++){
             const h=G.hexes[r][c];
-            if (h.owner===0 && Math.random()<0.22) h.wildElement = WILD_POOL[rnd(WILD_POOL.length)];
+            if (h.owner===0 && gameRandom()<0.22) h.wildElement = WILD_POOL[rnd(WILD_POOL.length)];
         }
     }
-    UI.sel = -1; UI.hover = null; UI.fx = []; UI.shake = 0;
+    UI.sel = -1; UI.hover = null; UI.inspect = null; UI.fx = []; UI.shake = 0;
     buildRoster();
     renderAll();
     addLog(`⚔️ ${M.label}开局 · ${vsAI?'人机对战':'双人同屏'}`,'turn');
@@ -958,25 +1001,83 @@ function harvestCappedFor(pid, u){
     return ((u && (u.ability==='harvest' || u.abi==='harvest'))) && harvestCountOf(pid) >= HARVEST_CAP;
 }
 
+function deploymentError(hex, u, pid){
+    if (!G || G.over || G.phase!=='deploy' || pid!==G.cur) return '请等待自己的部署阶段';
+    if (!u) return '请选择单位';
+    if (G.deployed>=deployLimit()) return '本回合部署次数已用完';
+    if (G.players[pid-1].res<u.cost) return '资源不足：还差 '+(u.cost-G.players[pid-1].res)+' ⚡';
+    if (homeCappedFor(pid,u)) return `守土单位已满（${HOME_UNIT_CAP}）`;
+    if (harvestCappedFor(pid,u)) return `资源兵已满（${HARVEST_CAP}）`;
+    if (!canDeployAt(hex,pid)) return '只能部署在自己的空领地或相邻中立格';
+    return '';
+}
+function makeBoardUnit(u,pid){
+    return {player:pid,id:u.id,name:u.name,formula:u.formula,power:u.power,atk:u.atk,def:u.def,abi:u.ability};
+}
+function expansionTarget(hex){
+    return neighbors(hex.col,hex.row).map(n=>getHex(n.col,n.row))
+        .find(h=>h.owner===0 && !h.unit && !h.cap);
+}
+// 临时落子使用与部署相同的环境改动，并在 finally 中还原棋盘和随机状态。
+function withPlacement(hex,u,pid,fn){
+    const saved={...hex}, rng=G.rng;
+    let extra, extraSaved;
+    try{
+        hex.unit=makeBoardUnit(u,pid); hex.owner=pid; hex.press={1:0,2:0};
+        M().nudge(hex,pid);
+        if (u.ability==='expand'){
+            extra=expansionTarget(hex);
+            if (extra){ extraSaved={...extra}; extra.owner=pid; M().nudge(extra,pid); }
+        }
+        return fn(hex);
+    } finally {
+        for (const key of Object.keys(hex)) delete hex[key];
+        Object.assign(hex,saved);
+        if (extra){ for (const key of Object.keys(extra)) delete extra[key]; Object.assign(extra,extraSaved); }
+        G.rng=rng;
+    }
+}
+function adjacentDuels(h){
+    return neighbors(h.col,h.row).map(n=>getHex(n.col,n.row))
+        .filter(n=>n.unit && n.unit.player!==h.unit.player)
+        .sort((a,b)=>(b.unit.atk+b.unit.def)-(a.unit.atk+a.unit.def))
+        .map(n=>({col:n.col,row:n.row,formula:n.unit.formula,
+            ...pairScore(h.unit,M().envBonus(h),h,n.unit,M().envBonus(n),n)}));
+}
+function assimilationQuota(u){
+    if (u.abi==='march') return 0;
+    let quota=1+Math.floor((u.power-1)/2);
+    if (u.abi==='oxidize') quota++;
+    if (u.abi==='corrode') quota*=2;
+    return Math.min(6,quota);
+}
+function previewDeployment(hex,u,pid){
+    if (deploymentError(hex,u,pid)) return null;
+    const before=income(pid).total;
+    return withPlacement(hex,u,pid,h=>({
+        stats:sideScore(h.unit,M().envBonus(h),h), env:M().envText(h),
+        duels:adjacentDuels(h), incomeDelta:income(pid).total-before,
+        assimilate:Math.min(assimilationQuota(h.unit),neighbors(h.col,h.row)
+            .map(n=>getHex(n.col,n.row)).filter(n=>!n.unit && !n.owner && !n.cap).length),
+    }));
+}
+
 function deploy(hex, unitIdx, pid, silent){
+    if (!G || !M().sides[pid-1]) return false;
     const me = G.players[pid-1];
     const u = M().sides[pid-1].units[unitIdx];
-    if (!u) return false;
-    if (me.res < u.cost){ toast('资源不足：还差 '+(u.cost-me.res)+' ⚡','err'); sfx('err'); return false; }
-    if (!canDeployAt(hex,pid)){ toast('只能部署在自己的领地或相邻中立格','err'); sfx('err'); return false; }
-    if (homeCappedFor(pid, u)){ toast(`守土单位最多同时驻留 ${HOME_UNIT_CAP} 个`,'err'); sfx('err'); return false; }
-    if (harvestCappedFor(pid, u)){ toast(`资源兵最多同时驻留 ${HARVEST_CAP} 个`,'err'); sfx('err'); return false; }
+    const error = deploymentError(hex,u,pid);
+    if (error){ if (!silent){ toast(error,'err'); sfx('err'); } return false; }
 
     // 撤销快照：只记录人类玩家的手动部署（AI 的 silent 部署不入栈，避免跨回合串栈）
     if (!SIM.on && !silent) G.undo.push({
         pid, hexes: JSON.parse(JSON.stringify(G.hexes)),
-        res: me.res, deployed: G.deployed, kills: me.kills,
+        res: me.res, deployed: G.deployed, kills: me.kills, rng:G.rng,
     });
     if (!SIM.on && G.undo.length>6) G.undo.shift();
 
     me.res -= u.cost;
-    hex.unit = {player:pid, id:u.id, name:u.name, formula:u.formula, power:u.power,
-                atk:u.atk, def:u.def, abi:u.ability};
+    hex.unit = makeBoardUnit(u,pid);
     hex.owner = pid;
     hex.press = {1:0, 2:0};
     M().nudge(hex, pid);
@@ -988,9 +1089,7 @@ function deploy(hex, unitIdx, pid, silent){
     }
     // 扩张
     if (u.ability==='expand'){
-        const target = neighbors(hex.col,hex.row)
-            .map(n=>getHex(n.col,n.row))
-            .filter(n=>n && n.owner===0 && !n.unit)[0];
+        const target = expansionTarget(hex);
         if (target){
             target.owner = pid; M().nudge(target,pid);
             addLog(`  ↳ 扩张：同化 ${target.col},${target.row}`,'gain');
@@ -1002,7 +1101,7 @@ function deploy(hex, unitIdx, pid, silent){
 }
 
 function undoDeploy(){
-    if (G.phase!=='deploy') { toast('只能在自己的部署阶段撤销','err'); return; }
+    if (!G || G.over || G.phase!=='deploy' || isAITurn()) { toast('只能在自己的部署阶段撤销','err'); return; }
     // 只撤销自己的快照（防止跨回合/AI 快照串栈）
     let snap = null;
     while (G.undo.length){
@@ -1015,6 +1114,7 @@ function undoDeploy(){
     G.players[G.cur-1].res = snap.res;
     G.players[G.cur-1].kills = snap.kills;
     G.deployed = snap.deployed;
+    if (Number.isInteger(snap.rng)) G.rng=snap.rng;
     UI.sel = -1;
     addLog('↶ 撤销了一次部署','sys');
     sfx('undo');
@@ -1193,7 +1293,7 @@ function resolvePair(a,b){
     if (extra){
         const around = neighbors(l.col,l.row)
             .map(n=>getHex(n.col,n.row))
-            .filter(n=>n.owner!==wu.player && !n.unit);
+            .filter(n=>n.owner!==wu.player && !n.unit && !n.cap);
         for (let i=0;i<extra && i<around.length;i++){
             around[i].owner = wu.player; M().nudge(around[i], wu.player);
             pushFx({kind:'ring', c:around[i].col, r:around[i].row, color:wSide.color, t0:now()});
@@ -1224,9 +1324,7 @@ function resolveAssimilation(){
         if (!u) continue;
         // 行军单位只占「移动后的轨迹格」，不再向外同化（否则等于每回合免费吃 3 格）
         if (u.abi==='march') continue;
-        let range = 1 + Math.floor((u.power-1)/2);   // 1..3，战力越高铺得越快
-        if (u.abi==='oxidize') range += 1;
-        if (u.abi==='corrode') range = Math.min(3, range*2);
+        const range = assimilationQuota(u);
 
         let took = 0;
         const targets = neighbors(h.col,h.row)
@@ -1303,6 +1401,9 @@ function pressureOf(h){
     if (!h.press) h.press = {1:0, 2:0};
     return h.press;
 }
+function pressureNeed(h){
+    return h.cap ? INFLUENCE_NEED*CAP_SIEGE_MULT : (h.owner===0?INFLUENCE_NEED-1:INFLUENCE_NEED);
+}
 
 function resolveInfluence(){
     const units = [];
@@ -1326,7 +1427,7 @@ function resolveInfluence(){
         let reach = u.power + ((u.abi==='corrode'||u.abi==='oxidize') ? 1 : 0);
         reach = Math.min(reach, cands.length);
         // 随机挑 reach 格
-        for (let i=cands.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [cands[i],cands[j]]=[cands[j],cands[i]]; }
+        for (let i=cands.length-1;i>0;i--){ const j=Math.floor(gameRandom()*(i+1)); [cands[i],cands[j]]=[cands[j],cands[i]]; }
         const pick = cands.slice(0, reach);
 
         for (const n of pick){
@@ -1336,8 +1437,7 @@ function resolveInfluence(){
             M().influence(n, u.player);
 
             // 敌方「无驻兵的首都格」也能被围下来，但要 2 倍压力（CAP_SIEGE_MULT）
-            const need = n.cap ? INFLUENCE_NEED*CAP_SIEGE_MULT
-                       : (n.owner===0 ? INFLUENCE_NEED-1 : INFLUENCE_NEED);
+            const need = pressureNeed(n);
             if (pr[u.player] >= need && n.owner !== u.player){
                 const from = n.owner;
                 n.owner = u.player;
@@ -1363,7 +1463,7 @@ function decayWild(){
     let cleared = 0;
     for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++){
         const h = getHex(c,r);
-        if (h.wildElement && Math.random()<rate){ h.wildElement = null; cleared++; }
+        if (h.wildElement && gameRandom()<rate){ h.wildElement = null; cleared++; }
     }
     if (cleared) addLog(`🍃 野元素消退 ${cleared} 格`,'sys');
     return cleared;
@@ -1377,14 +1477,12 @@ function decayWild(){
 const SOFT_CELLS = 12;
 /* 资源兵：占领的格子只有在驻了「资源兵」时才恢复全额产出，否则只给象征性的一点 */
 const HARVEST_CAP = 4;          // 每方最多同时驻留 4 个资源兵
-const CELL_YIELD_HARVEST = 3;   // 资源兵所在格：恢复平衡前的普通格产出
-const CELL_YIELD_BARE = 1;      // 没有资源兵的领地：只给一点
 const CAP_YIELD = 8;            // 王城自带产出（家底，不需要资源兵）
 /* 资源上限：与其让数字堆到 180、200 变成摆设，不如封顶，逼玩家把资源变成场面 */
 const RES_CAP = 120;
 
 function income(pid){
-    const opp = pid===1?2:1;
+    const opp = pid===1?2:1, economy=ECONOMIES[G.mode];
     let base = 0, bonus = 0, count = 0, units = 0;
     for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++){
         const h = getHex(c,r);
@@ -1393,8 +1491,8 @@ function income(pid){
             if (h.cap===pid) base += CAP_YIELD;                       // 王城：家底，恒定
             else if (h.unit && h.unit.player===pid &&
                      (h.unit.ability==='harvest' || h.unit.abi==='harvest'))
-                base += CELL_YIELD_HARVEST;                            // 驻了资源兵：全额
-            else base += CELL_YIELD_BARE;                              // 空地：只给一点
+                base += economy.harvest;                            // 驻了资源兵：全额
+            else base += economy.bare;                              // 空地：只给一点
         }
         if (h.unit && h.unit.player===pid) units++;
     }
@@ -1405,8 +1503,9 @@ function income(pid){
             if (h.owner===pid) bonus += Math.floor(Math.abs(h.ph-7)/3);
         }
     }
+    bonus=Math.min(bonus,economy.phCap);
     const over = Math.max(0, count - SOFT_CELLS);
-    const upkeep = units + Math.round(over * 0.5);
+    const upkeep = units + Math.round(over * economy.landUpkeep);
     // 落后补偿（只看领土差，与资源无关，避免滚资源）
     const gap = Math.max(0, territory(opp) - count);
     const catchup = Math.min(14, Math.round(gap * 1.2));
@@ -1427,12 +1526,14 @@ function winRatio(){
 function checkWin(){
     const p1 = territory(1), p2 = territory(2), total = COLS*ROWS;
     // 首都易主
-    if (capHex(1).owner===2 && !capHex(1).unit) return {w:2, why:'占领了酸方首都'};
-    if (capHex(2).owner===1 && !capHex(2).unit) return {w:1, why:'占领了碱方首都'};
+    const lost1=capHex(1).owner===2, lost2=capHex(2).owner===1;
+    if (lost1 && lost2) return {w:0,why:'双方首都同时失守'};
+    if (lost1) return {w:2, why:'占领了'+M().sides[0].name+'首都'};
+    if (lost2) return {w:1, why:'占领了'+M().sides[1].name+'首都'};
     const wr = winRatio();
     if (p1/total >= wr) return {w:1, why:`掌控 ${Math.round(p1/total*100)}% 领地`};
     if (p2/total >= wr) return {w:2, why:`掌控 ${Math.round(p2/total*100)}% 领地`};
-    if (G.turn > TURN_LIMIT){
+    if (G.turn >= TURN_LIMIT && G.cur===2 && G.phase==='reaction'){
         if (p1>p2) return {w:1, why:`${TURN_LIMIT} 回合后领地领先`};
         if (p2>p1) return {w:2, why:`${TURN_LIMIT} 回合后领地领先`};
         return {w:0, why:'回合耗尽，领地相同'};
@@ -1451,9 +1552,11 @@ function beginTurn(){
     UI.undoDirty = true;
 
     const inc = income(G.cur);
+    if (G.turn===1) inc.total=0;
     G.players[G.cur-1].res = Math.min(RES_CAP, Math.max(0, G.players[G.cur-1].res + inc.total));
     addLog(`── 第 ${G.turn} 回合 · ${M().sides[G.cur-1].name} ──`,'turn');
     addLog(`  补给 +${inc.total}⚡（地盘 ${inc.count} 格 +${inc.base}${inc.bonus?` + pH ${inc.bonus}`:''}${inc.catchup?` + 追赶 ${inc.catchup}`:''}${inc.upkeep?` − 维护 ${inc.upkeep}`:''}）`,'sys');
+    if (G.turn===1) addLog('首回合使用起始资源，不额外补给','sys');
     if (inc.total>0) sfx('coin');
 
     buildRoster();
@@ -1470,27 +1573,16 @@ function endDeploy(force){
     UI.sel = -1;
     renderHud();
 
-    addLog('⚗️ 反应阶段…','sys');
-    resolveReactions();
-    addLog('🌀 同化阶段…','sys');
-    addLog('🚶 行军阶段…','sys');
-    const mvd = resolveMarch();
-    if (mvd) addLog(`  行军推进 ${mvd} 格`,'sys');
-    resolveAssimilation();
-    addLog('🌫️ 渗透阶段…','sys');
-    const infl = resolveInfluence();
-    if (infl) addLog(`  无驻兵格易主 ${infl} 处`,'sys');
-    settleNeutral();
-    decayWild();
+    const w = settleBoard();
     renderAll();
 
-    const w = checkWin();
     if (w){
         finish(w.w, w.why);
         return;
     }
 
     G.phase = 'end';
+    saveGame();
     // 双人传递
     if (!G.vsAI && G.pass){
         const next = G.cur===1?2:1;
@@ -1502,6 +1594,23 @@ function endDeploy(force){
         return;
     }
     nextTurn();
+}
+
+// 正式对局与 AI 推演共用整条结算链，避免搜索规则与实际战斗出现偏差。
+function settleBoard(){
+    addLog('⚗️ 反应阶段…','sys');
+    resolveReactions();
+    addLog('🚶 行军阶段…','sys');
+    const mvd = resolveMarch();
+    if (mvd) addLog(`  行军推进 ${mvd} 格`,'sys');
+    addLog('🌀 同化阶段…','sys');
+    resolveAssimilation();
+    addLog('🌫️ 渗透阶段…','sys');
+    const infl = resolveInfluence();
+    if (infl) addLog(`  无驻兵格易主 ${infl} 处`,'sys');
+    settleNeutral();
+    decayWild();
+    return checkWin();
 }
 
 let pendingSwitch = false;
@@ -1604,13 +1713,13 @@ function aiIntent(pid){
 }
 
 /* AI 为任意一方挑选一手（不解定计时器，便于自动化对局与平衡测算） */
-function aiPlayFor(pid, diff){
+function aiGreedyPlayFor(pid, diff){
     if (!G || G.over) return [];
     diff = diff || G.diff || 'medium';
     const me = G.players[pid-1];
     const units = M().sides[pid-1].units;
     const picks = [];
-    const plan = aiIntent(pid);
+    let plan = aiIntent(pid);
     const used = new Set();
     let guard = 0;
 
@@ -1621,7 +1730,7 @@ function aiPlayFor(pid, diff){
             if (!canDeployAt(h,pid)) continue;
             for (let i=0;i<units.length;i++){
                 const u = units[i];
-                if (u.cost > me.res) continue;
+                if (deploymentError(h,u,pid)) continue;
                 let sc = aiScore(h, u, pid, plan);
                 if (used.has(u.id)) sc -= 2.2;   // 同回合别重复买同一种
                 cands.push({h, i, u, s: sc});
@@ -1635,6 +1744,7 @@ function aiPlayFor(pid, diff){
     };
 
     while (G.deployed < deployLimit() && guard++ < 8){
+        plan=aiIntent(pid);
         const pick = pickOne();
         if (!pick) break;
         if (diff==='hard' && pick.s < -4) break;   // 没有好棋就不硬下
@@ -1645,16 +1755,247 @@ function aiPlayFor(pid, diff){
     return picks;
 }
 
-function aiTurn(){
-    const pid = aiPid();
-    if (!G || G.over || !pid || G.cur!==pid) return;
-    const plan = aiIntent(pid);
-    const camp = M().sides[pid-1].name;
-    addLog(`🧠 ${camp} 战术：${plan.tactic}　（城下兵力 ${plan.mySiegers} ／ 敌城守军 ${plan.capRing}${plan.capGuard?'，王城有驻兵':'，王城空虚'}）`,'sys');
-    aiPlayFor(pid, G.diff);
-    renderAll();
-    gset(()=>{ if (!G || G.over || G.cur!==pid) return; endDeploy(true); }, 620);
+/* 有界回合搜索：候选排序 → 同回合两次部署 → 完整结算 → 对手最强候选回应。
+   使用手写局面评估，不加载神经网络。随机渗透/野元素衰减按独立样本推演，
+   样本只由公开棋面生成，绝不读取正式对局的未来随机序列。 */
+const AI_LEVELS = {
+    medium:{first:6, second:3, keep:4, replyFirst:0, replySecond:0, samples:1},
+    hard:{first:10, second:4, keep:6, replyFirst:4, replySecond:2, samples:2},
+};
+let aiLastSearch = null;
+function aiClone(s){
+    return {...s, players:s.players.map(p=>({...p})), undo:[], log:[],
+        hexes:s.hexes.map(row=>row.map(h=>({...h,
+            unit:h.unit?{...h.unit}:null, press:h.press?{...h.press}:undefined})))};
 }
+function aiSandbox(state, fn){
+    const live=G, sim=SIM.on, shake=UI.shake;
+    G=aiClone(state); SIM.on=true;
+    try { return fn(); }
+    finally { G=live; SIM.on=sim; UI.shake=shake; }
+}
+function aiPublicSeed(s){
+    // FNV-1a over public state. rng, undo/log and UI are deliberately excluded.
+    const text=JSON.stringify([s.mode,s.turn,s.cur,s.deployed,s.players.map(p=>p.res),
+        s.hexes.map(row=>row.map(h=>[h.owner,h.ph,h.potential,h.wildElement,h.press,
+            h.unit?[h.unit.id,h.unit.player,h.unit.abi,h.unit.power,h.unit.atk,h.unit.def]:null]))]);
+    let hash=2166136261;
+    for(let i=0;i<text.length;i++) hash=Math.imul(hash^text.charCodeAt(i),16777619);
+    return hash>>>0;
+}
+function aiAdvance(){
+    G.phase='reaction';
+    const w=settleBoard();
+    if(w){ G.over=true; G.winner=w.w; G.reason=w.why; return; }
+    G.cur=3-G.cur;
+    if(G.cur===1) G.turn++;
+    G.phase='deploy'; G.deployed=0;
+    const inc=G.turn===1?0:income(G.cur).total;
+    G.players[G.cur-1].res=clamp(G.players[G.cur-1].res+inc,0,RES_CAP);
+}
+function aiApply(state, actions, settle, seed){
+    return aiSandbox(state,()=>{
+        if(seed!==undefined) G.rng=seed>>>0;
+        for(const a of actions){
+            if(!deploy(getHex(a.c,a.r),a.i,G.cur,true)) return null;
+        }
+        if(settle) aiAdvance();
+        return G;
+    });
+}
+function aiCapitalRisk(pid){
+    const h=capHex(pid), enemy=3-pid;
+    if(h.unit && h.unit.player===pid) return 0;
+    const pressure=h.press?.[enemy]||0;
+    let rate=0;
+    for(const n of neighbors(h.col,h.row)){
+        const x=getHex(n.col,n.row), u=x.unit;
+        if(!u || u.player!==enemy) continue;
+        const targets=neighbors(x.col,x.row).map(p=>getHex(p.col,p.row))
+            .filter(p=>!p.unit && p.owner!==enemy).length;
+        const reach=u.power+(['corrode','oxidize'].includes(u.abi)?1:0);
+        rate+=Math.min(1,reach/Math.max(1,targets));
+    }
+    return 160*(pressure/pressureNeed(h))**2 + rate*18 +
+        (pressure+rate>=pressureNeed(h) ? 300 : 0);
+}
+function aiEvaluate(pid){
+    if(G.over) return G.winner===0?0:(G.winner===pid?1000000:-1000000);
+    const late=clamp((G.turn-20)/10,0,1), landWeight=5+late*14;
+    const remaining=Math.max(0,TURN_LIMIT-G.turn);
+    const sides=[0,0];
+    for(let side=1;side<=2;side++){
+        const res=G.players[side-1].res;
+        const inc=income(side).total;
+        sides[side-1]=territory(side)*landWeight + Math.min(60,res)*.28 + Math.max(0,res-60)*.10
+            + inc*Math.min(6,remaining)*.65*Math.max(.15,1-res/160) - aiCapitalRisk(side);
+    }
+    for(const row of G.hexes) for(const h of row){
+        if(!h.unit){
+            if(!h.cap && h.press){
+                for(let side=1;side<=2;side++) if(h.owner!==side)
+                    sides[side-1]+=(h.press[side]||0)/pressureNeed(h)*landWeight*.7;
+            }
+            continue;
+        }
+        const u=h.unit, side=u.player, enemyCap=capPos(3-side);
+        const catalog=MODES[G.mode].sides[side-1].units.find(x=>x.id===u.id);
+        const frontier=neighbors(h.col,h.row).map(n=>getHex(n.col,n.row));
+        const open=frontier.filter(n=>!n.unit && n.owner!==side && !n.cap).length;
+        const nearby=frontier.filter(n=>n.unit && n.unit.player===side).length;
+        // 腹地旧兵价值有限；前沿同化、支援与通往敌城的落子通道更重要。
+        let value=(u.atk+u.def)*.7 + u.power + (catalog?.cost||10)*.18;
+        value+=Math.min(open,assimilationQuota(u))*1.6;
+        value+=Math.max(0,6-hexDist(h.col,h.row,enemyCap.c,enemyCap.r))*.7;
+        if(u.abi==='support') value+=Math.min(nearby,3)*1.3;
+        if(u.abi==='march') value+=open?2:0;
+        sides[side-1]+=value;
+    }
+    return sides[pid-1]-sides[2-pid];
+}
+function aiCandidates(state, width){
+    return aiSandbox(state,()=>{
+        if(G.over || G.phase!=='deploy' || G.deployed>=deployLimit()) return [];
+        // 元素模式的临时落子也会调用随机 nudge；候选排序同样不能偷看未来种子。
+        G.rng=aiPublicSeed(state);
+        const pid=G.cur, plan=aiIntent(pid), units=M().sides[pid-1].units;
+        const list=[];
+        for(const row of G.hexes) for(const h of row){
+            if(!canDeployAt(h,pid)) continue;
+            for(let i=0;i<units.length;i++){
+                const u=units[i];
+                if(deploymentError(h,u,pid)) continue;
+                let s=aiScore(h,u,pid,plan);
+                // 排序必须主动纳入空城危机，否则窄搜索可能根本看不到守城解。
+                if(h.cap===pid && aiCapitalRisk(pid)>0) s+=30+aiCapitalRisk(pid)*.25;
+                list.push({c:h.col,r:h.row,i,s,role:aiRoleOf(u)});
+            }
+        }
+        list.sort((a,b)=>b.s-a.s || a.r-b.r || a.c-b.c || a.i-b.i);
+        // 同一格同一类兵不挤占全部候选，同时保留不同兵种的战术解。
+        const result=[], keys=new Set();
+        const add=a=>{ const key=a.c+','+a.r+','+a.i; if(!keys.has(key)){keys.add(key);result.push(a);} };
+        const seen=new Set();
+        for(const a of list){
+            const key=a.c+','+a.r+','+a.role;
+            if(!seen.has(key)){add(a);seen.add(key);}
+            if(result.length>=Math.ceil(width*.6)) break;
+        }
+        const roles=new Set(result.map(a=>a.role));
+        for(const a of list) if(!roles.has(a.role) && result.length<width){add(a);roles.add(a.role);}
+        for(const a of list){if(result.length>=width)break;add(a);}
+        return result.slice(0,width);
+    });
+}
+function* aiTurnPlans(state, firstWidth, secondWidth, seed, stats){
+    const pid=state.cur, plans=[];
+    const consider=actions=>{
+        const after=aiApply(state,actions,true,seed);
+        if(!after) return;
+        stats.nodes++;
+        const score=aiSandbox(after,()=>aiEvaluate(pid));
+        plans.push({actions,after,score});
+    };
+    consider([]); // 少买一兵/保留资源也是合法策略。
+    yield;
+    for(const first of aiCandidates(state,firstWidth)){
+        const partial=aiApply(state,[first],false,seed);
+        if(!partial) continue;
+        consider([first]);
+        yield;
+        if(partial.deployed<(partial.turn===1?FIRST_TURN_DEPLOY:MAX_DEPLOY)){
+            for(const second of aiCandidates(partial,secondWidth)){
+                consider([first,second]);
+                yield;
+            }
+        }
+    }
+    plans.sort((a,b)=>b.score-a.score || a.actions.length-b.actions.length);
+    return plans;
+}
+function* aiSearch(state, diff){
+    const cfg=AI_LEVELS[diff]||AI_LEVELS.medium;
+    const seed=aiPublicSeed(state), pid=state.cur;
+    const stats={nodes:0,replies:0,samples:cfg.samples,stage:'own',actions:[],score:0};
+    const plans=yield* aiTurnPlans(state,cfg.first,cfg.second,seed,stats);
+    if(!plans.length) return stats;
+    stats.actions=plans[0].actions; stats.score=plans[0].score;
+    yield {...stats};
+    if(!cfg.replyFirst) return stats;
+    stats.stage='reply';
+    let best=null;
+    for(const plan of plans.slice(0,cfg.keep)){
+        const values=[];
+        for(let sample=0;sample<cfg.samples;sample++){
+            const after=sample===0?plan.after:aiApply(state,plan.actions,true,(seed+Math.imul(sample,0x9e3779b9))>>>0);
+            let value=aiSandbox(after,()=>aiEvaluate(pid));
+            if(!after.over){
+                const replies=yield* aiTurnPlans(after,cfg.replyFirst,cfg.replySecond,
+                    (seed^Math.imul(sample+1,0x85ebca6b))>>>0,stats);
+                stats.replies+=replies.length;
+                // 以对手的最强候选回应衡量，不假设对手会配合送子。
+                value=-replies[0].score;
+            }
+            values.push(value);
+            yield {...stats};
+        }
+        const mean=values.reduce((a,b)=>a+b,0)/values.length;
+        const robust=mean*.75+Math.min(...values)*.25;
+        if(!best || robust>best.score){best={actions:plan.actions,score:robust};}
+        stats.actions=best.actions; stats.score=best.score;
+        yield {...stats};
+    }
+    stats.stage='done';
+    return stats;
+}
+function aiCommit(actions,pid){
+    const picks=[];
+    for(const a of actions){
+        if(!G || G.over || G.cur!==pid || G.phase!=='deploy') break;
+        const u=M().sides[pid-1].units[a.i];
+        if(!deploy(getHex(a.c,a.r),a.i,pid,true)) break;
+        picks.push(u.id);
+    }
+    return picks;
+}
+// 同步入口供规则测试、离线对战使用；页面使用下方的分片执行入口。
+function aiPlayFor(pid,diff){
+    if(!G || G.over || G.cur!==pid || G.phase!=='deploy') return [];
+    diff=diff||G.diff||'medium';
+    if(diff==='easy') return aiGreedyPlayFor(pid,'easy');
+    const search=aiSearch(aiClone(G),diff);
+    let step;
+    do {step=search.next();} while(!step.done);
+    aiLastSearch=step.value;
+    return aiCommit(step.value.actions,pid);
+}
+function aiTurn(){
+    const pid=aiPid();
+    if(!G || G.over || !pid || G.cur!==pid || G.phase!=='deploy' || aiJob) return;
+    const game=G, run=++aiRunId, plan=aiIntent(pid);
+    addLog(`🧠 ${M().sides[pid-1].name} 战术：${plan.tactic}`,'sys');
+    const finishThinking=()=>{
+        renderAll();
+        gset(()=>{if(G===game && run===aiRunId && !G.over && G.cur===pid && G.phase==='deploy') endDeploy(true);},400);
+    };
+    if(G.diff==='easy'){aiGreedyPlayFor(pid,'easy');finishThinking();return;}
+    const search=aiSearch(aiClone(G),G.diff), started=now();
+    aiJob={game,run};
+    const pump=()=>{
+        if(G!==game || run!==aiRunId || G.over || G.cur!==pid || G.phase!=='deploy') return;
+        const until=now()+8;
+        let step;
+        do {step=search.next();} while(!step.done && now()<until);
+        if(!step.done){gset(pump,0);return;}
+        aiJob=null;
+        aiLastSearch={...step.value,ms:Math.round(now()-started)};
+        aiCommit(step.value.actions,pid);
+        addLog(`🔎 推演 ${aiLastSearch.nodes} 个局面${G.diff==='hard'?'，已预判对手回应及随机渗透风险':''}`,'sys');
+        finishThinking();
+    };
+    gset(pump,0);
+}
+
 
 /* 单格评分：前线价值 + 真实战斗推演 + 角色契合 + 攻守配比 */
 function aiScore(h, u, pid, plan){
@@ -1683,25 +2024,17 @@ function aiScore(h, u, pid, plan){
     // 集中兵力（自动集结）：贴着自家部队落子——集群才能吃夹击、才能顶穿一条线
     s += ownUnitAdj * (plan.mode==='siege' ? 3.0 : 1.7);
     if (ownUnitAdj>=2) s += 1.5;                       // 三兵成组，矛头成型
-    if (role==='pierce' && ownUnitAdj>=1) s += 1.2;    // 穿刺跟着主力走
+    if (role==='breaker' && ownUnitAdj>=1) s += 1.2;    // 穿刺跟着主力走
 
-    // 真实战斗推演（与引擎同一套 sideScore / 修正项）
-    const ghost = Object.assign({}, u, {abi: u.abi || u.ability, player: pid});
-    const mine = sideScore(ghost, M().envBonus(h), h);
-    for (const n of neighbors(h.col,h.row)){
-        const nh = getHex(n.col,n.row);
-        if (!nh.unit || nh.unit.player!==opp) continue;
-        const foeU = nh.unit;
-        const theirs = sideScore(foeU, M().envBonus(nh), nh);
-        const pierce = (u.abi||u.ability)==='pierce' ? (foeU.def||0)*PIERCE_RATE : 0;
-        // 夹击预判：这一手落下去，贴住该敌军的我方单位又多一支 → 夹击 -1.2 生效
-        const flank  = (foeU.abi!=='taunt') ? Math.max(0, adjacentFoes(nh, opp))*FLANK_PENALTY : 0;
-        const iKill = mine.atk > Math.max(0.1, theirs.def - pierce - flank) * KILL_MARGIN;
-        const iDie  = theirs.atk > mine.def * KILL_MARGIN;
-        if (iKill && !iDie)       s += 9.0;   // 白吃
-        else if (iKill && iDie)   s += 1.0;   // 换掉
-        else if (!iKill && iDie)  s -= 8.0;   // 送人头
-        else                      s += 0.5;   // 僵持
+    // 与实际结算共享 pairScore，计入部署后的环境、敌方穿刺、缓冲与双方夹击。
+    // 每个单位只交战一次，按相邻对手战力排序取首个，避免累计多次白吃收益。
+    const duels=withPlacement(h,u,pid,placed=>adjacentDuels(placed));
+    if (duels.length){
+        const duel=duels[0];
+        if (duel.killA && !duel.killB) s+=9;
+        else if (duel.killA && duel.killB) s+=1;
+        else if (duel.killB) s-=10;
+        else s+=0.5;
     }
 
     // 角色契合
@@ -1950,6 +2283,14 @@ function draw(){
 
         // 单位
         if (h.unit) drawUnit(p, h.unit, side);
+        // 无驻兵格直接显示领先一方的渗透进度，避免只能逐格查看压力。
+        else if (h.press && Math.max(h.press[1]||0,h.press[2]||0)>0){
+            const pid=(h.press[1]||0)>=(h.press[2]||0)?1:2;
+            cx.fillStyle=mode.sides[pid-1].light;
+            cx.font=`800 ${Math.max(8,Math.round(HEX_R*0.38))}px system-ui`;
+            cx.textAlign='center'; cx.textBaseline='middle';
+            cx.fillText(`${h.press[pid]}/${pressureNeed(h)}`,p.x,p.y);
+        }
     }
 
     // 特效
@@ -2077,7 +2418,7 @@ function buildRoster(){
     wrap.appendChild(title);
 
     side.units.forEach((u,i)=>{
-        const capped = homeCappedFor(pid, u);
+        const capped = homeCappedFor(pid,u) || harvestCappedFor(pid,u);
         const locked = me.res < u.cost || capped;
         const b = document.createElement('button');
         b.className = 'unit-card' + (UI.sel===i?' on':'') + (locked?' locked':'');
@@ -2088,16 +2429,16 @@ function buildRoster(){
             <div class="uc-row2"><span class="uc-name">${u.name}</span>
                 <span class="uc-stats"><b class="atk">⚔${u.atk.toFixed(1)}</b><b class="def">🛡${u.def.toFixed(1)}</b></span>
             </div>
-            <div class="uc-abi"><b>${u.abilityName}</b><span>${capped?`守土已满（${HOME_UNIT_CAP}）`:(locked?'资源不足':u.abilityDesc)}</span></div>`;
+            <div class="uc-abi"><b>${u.abilityName}</b><span>${capped?`${u.ability==='harvest'?'资源兵':'守土'}已满（${u.ability==='harvest'?HARVEST_CAP:HOME_UNIT_CAP}）`:(locked?'资源不足':u.abilityDesc)}</span></div>`;
         b.addEventListener('click', ()=>{
             if (G.over) return;
             if (isAITurn()) { toast('等待 AI 行动','err'); return; }
             if (G.phase!=='deploy'){ toast('现在是'+phaseName()+'，无法部署','err'); return; }
-            if (capped){ toast(`守土单位最多同时驻留 ${HOME_UNIT_CAP} 个`,'err'); sfx('err'); return; }
-            if (locked){ toast('资源不足：还差 '+(u.cost-me.res)+' ⚡','err'); sfx('err'); return; }
+            if (homeCappedFor(pid,u) || harvestCappedFor(pid,u)){ toast('该兵种已达到驻留上限','err'); sfx('err'); return; }
+            if (me.res<u.cost){ toast('资源不足：还差 '+(u.cost-me.res)+' ⚡','err'); sfx('err'); return; }
             UI.sel = (UI.sel===i) ? -1 : i;
             sfx('tap');
-            renderRoster(); recalcLegal(); kick();
+            renderRoster(); recalcLegal(); renderInspector(); kick();
         });
         wrap.appendChild(b);
     });
@@ -2111,25 +2452,26 @@ function renderRoster(){
         if (idx===0) { el.querySelector('span:last-child').textContent = side.name; return; }
         const i = +el.dataset.i;
         const u = side.units[i];
-        const capped = homeCappedFor(pid, u);
+        const capped = homeCappedFor(pid,u) || harvestCappedFor(pid,u);
         const locked = me.res < u.cost || capped;
         el.classList.toggle('on', UI.sel===i);
         el.classList.toggle('locked', locked);
         el.style.setProperty('--side-color', side.color);
         const abi = el.querySelector('.uc-abi span');
-        if (abi) abi.textContent = capped ? `守土已满（${HOME_UNIT_CAP}）` : (locked ? '资源不足' : u.abilityDesc);
+        if (abi) abi.textContent = capped ? `${u.ability==='harvest'?'资源兵':'守土'}已满（${u.ability==='harvest'?HARVEST_CAP:HOME_UNIT_CAP}）` : (locked ? '资源不足' : u.abilityDesc);
     });
 }
 
 function recalcLegal(){
     UI.legal.clear();
-    if (!G || G.phase!=='deploy' || UI.sel<0) return;
+    if (!G || G.over || G.phase!=='deploy' || isAITurn() || UI.sel<0) return;
+    const selected=M().sides[G.cur-1].units[UI.sel];
     const pid = G.cur;
     const myTer = [];
     for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++){
         const h = G.hexes[r][c];
         if (h.owner===pid || (h.owner===0 && neighbors(c,r).some(n=>getHex(n.col,n.row).owner===pid))){
-            if (!h.unit) UI.legal.add(c+','+r);
+            if (!deploymentError(h,selected,pid)) UI.legal.add(c+','+r);
         }
     }
 }
@@ -2176,6 +2518,63 @@ function renderHud(){
     $('#btnUndo').disabled = !G.undo.length || G.phase!=='deploy';
     $('#btnEnd').disabled = G.over || G.phase!=='deploy' || isAITurn();
 }
+// 手写知识条目只解释对应物质，不把游戏攻防数值当作反应条件。
+const REACTION_NOTES = [
+    {ids:['HCl','NaOH'],text:'中和：HCl + NaOH → NaCl + H₂O。'},
+    {ids:['HAc','NaOH'],text:'中和：CH₃COOH + NaOH → CH₃COONa + H₂O。'},
+    {ids:['H2SO4','BaOH2'],text:'中和与沉淀：H₂SO₄ + Ba(OH)₂ → BaSO₄↓ + 2H₂O。'},
+    {ids:['Na','Cl'],text:'化合：2Na + Cl₂ → 2NaCl。'},
+    {ids:['K','Br'],text:'化合：2K + Br₂ → 2KBr。'},
+];
+function chemistryNote(a,b){
+    if (!a || !b) return '';
+    const note=REACTION_NOTES.find(n=>n.ids.includes(a.id) && n.ids.includes(b.id) && a.id!==b.id);
+    return note ? note.text+' 方程式是知识说明，胜负仍按游戏攻防规则判定。' : '';
+}
+function renderEconomy(){
+    if (!G) return;
+    const economy=ECONOMIES[G.mode];
+    $('#economyDetails').replaceChildren(...[1,2].map(pid=>{
+        const inc=income(pid), box=document.createElement('div');
+        box.textContent=`${M().sides[pid-1].name}：产出 ${inc.base} + 环境 ${inc.bonus} + 追赶 ${inc.catchup} − 维护 ${inc.upkeep} = ${inc.total} ⚡/次补给。资源兵 ${harvestCountOf(pid)}/${HARVEST_CAP}；驻守格 +${economy.harvest}，普通格 +${economy.bare}，超出 ${SOFT_CELLS} 格后每格维护 ${economy.landUpkeep}。首回合不额外补给。`;
+        return box;
+    }));
+}
+function renderInspector(){
+    if (!G) return;
+    const box=$('#cellDetails'), button=$('#btnPreviewDeploy');
+    box.replaceChildren(); button.hidden=true;
+    const line=(text,kind)=>{const p=document.createElement('p');p.textContent=text;if(kind)p.className=kind;box.appendChild(p);};
+    const pos=UI.hover || UI.inspect;
+    if (!pos){line('战场详情','verdict');line('点选任意格，查看环境、实际攻防和渗透压力。选中单位后可预览部署。');return;}
+    const h=getHex(pos.col,pos.row);
+    if (!h) return;
+    const owner=h.owner?M().sides[h.owner-1].name:'中立';
+    line(`${h.col},${h.row} · ${owner}${h.cap?' · 王城':''} · ${M().envText(h)}`,'verdict');
+    const pressure=h.press || {1:0,2:0}, need=pressureNeed(h);
+    line(h.unit?'驻兵期间不受渗透。':`渗透压力：${M().sides[0].name} ${pressure[1]||0}/${need} · ${M().sides[1].name} ${pressure[2]||0}/${need}；多支单位可在同阶段叠加压力。`);
+    if (h.unit){
+        const score=sideScore(h.unit,M().envBonus(h),h);
+        const unit=M().sides[h.unit.player-1].units.find(u=>u.id===h.unit.id);
+        line(`${h.unit.formula} ${h.unit.name} · 实际攻击 ${score.atk.toFixed(2)} / 防御 ${score.def.toFixed(2)}${unit?' · '+unit.abilityName:''}（交战时另计缓冲、穿刺及夹击）`);
+    }
+    if (UI.sel<0 || G.over || isAITurn()) return;
+    const selected=M().sides[G.cur-1].units[UI.sel], error=deploymentError(h,selected,G.cur);
+    if(error){line(error);return;}
+    const preview=previewDeployment(h,selected,G.cur);
+    line(`落子预览 · ${selected.formula}：攻击 ${preview.stats.atk.toFixed(2)} / 防御 ${preview.stats.def.toFixed(2)} · ${preview.env}`,'verdict');
+    line(`费用 ${selected.cost} ⚡ · 部署即时净补给变化 ${preview.incomeDelta>=0?'+':''}${preview.incomeDelta} · 周围可同化 ${preview.assimilate} 格（需存活且结算时仍为中立）。`);
+    for (const duel of preview.duels){
+        const outcome=duel.killA?(duel.killB?'同归于尽':'可击杀并存活'):(duel.killB?'会被击杀':'僵持');
+        line(`对 ${duel.formula}：${outcome}；双方攻击 ${duel.sa.atk.toFixed(2)}/${duel.sb.atk.toFixed(2)}，防御 ${duel.sa.def.toFixed(2)}/${duel.sb.def.toFixed(2)}。`,'verdict');
+        const foe=getHex(duel.col,duel.row).unit, note=chemistryNote(selected,foe);
+        if(note) line(note);
+    }
+    if (preview.duels.length) line('以上为逐对推演；每单位每阶段只战斗一次，最终结果还受其他交战顺序影响。');
+    button.hidden=false; button.disabled=false;
+    button.textContent=`确认部署 ${selected.formula} · ${selected.cost} ⚡`;
+}
+
 function renderLegend(){
     const mode = M();
     const el = $('#legend');
@@ -2186,7 +2585,7 @@ function renderLegend(){
 function renderAll(){
     if (SIM.on) return;
     if (!G) return;
-    renderHud(); renderRoster(); renderLegend(); recalcLegal();
+    renderHud(); renderRoster(); renderLegend(); recalcLegal(); renderInspector(); renderEconomy();
     layoutCanvasIfNeeded(); draw(); kick();
 }
 let lastW = 0;
@@ -2235,7 +2634,7 @@ function ac(){
     return AC;
 }
 function sfx(name){
-    if (!UI.sound) return;
+    if (SIM.on || !UI.sound) return;
     const c = ac(); if (!c) return;
     const t = c.currentTime;
     const beep = (freq, dur, type, gain, when)=>{
@@ -2269,7 +2668,7 @@ function saveGame(){
     try{
         const data = {
             v:2, mode:G.mode, vsAI:G.vsAI, diff:G.diff, pass:G.pass, humanSide:G.humanSide||1,
-            hexes:G.hexes, cur:G.cur, turn:G.turn, phase:'deploy',
+            hexes:G.hexes, cur:G.cur, turn:G.turn, phase:G.phase, rng:G.rng,
             deployed:G.deployed, players:G.players, ts:Date.now(),
         };
         localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -2280,21 +2679,32 @@ function loadSave(){
         const raw = localStorage.getItem(SAVE_KEY);
         if (!raw) return null;
         const d = JSON.parse(raw);
-        if (!d || d.v!==2 || !d.hexes) return null;
-        if (Date.now()-d.ts > 7*24*3600*1000) return null;
+        if (!d || d.v!==2 || !MODES[d.mode] || ![1,2].includes(d.cur) ||
+            !Number.isInteger(d.turn) || d.turn<1 || d.turn>TURN_LIMIT ||
+            !['deploy','end'].includes(d.phase) || !Number.isInteger(d.deployed) || d.deployed<0 ||
+            d.deployed>(d.turn===1?FIRST_TURN_DEPLOY:MAX_DEPLOY) ||
+            !Array.isArray(d.players) || d.players.length!==2 ||
+            !d.players.every(p=>p && Number.isFinite(p.res) && p.res>=0) ||
+            !Array.isArray(d.hexes) || d.hexes.length!==ROWS ||
+            !d.hexes.every((row,r)=>Array.isArray(row) && row.length===COLS &&
+                row.every((h,c)=>h && h.col===c && h.row===r && [0,1,2].includes(h.owner)))) return null;
+        if (!Number.isFinite(d.ts) || Date.now()-d.ts > 7*24*3600*1000) return null;
         return d;
     }catch(e){ return null; }
 }
 function resumeGame(d){
+    clearGameTimers(); pendingSwitch=false; UI.sel=-1; UI.hover=null; UI.inspect=null; UI.fx=[];
+    if (!SIM.on) $('#logList').replaceChildren();
     G = {
         mode:d.mode, vsAI:d.vsAI, diff:d.diff, pass:d.pass, humanSide:d.humanSide===2?2:1,
-        hexes:d.hexes, cur:d.cur, turn:d.turn, phase:'deploy',
-        deployed:0, over:false, winner:0, reason:'',
+        hexes:d.hexes, cur:d.cur, turn:d.turn, phase:d.phase, rng:Number.isInteger(d.rng)?d.rng:1,
+        deployed:d.deployed, over:false, winner:0, reason:'',
         players:d.players, undo:[], log:[], firstBlood:false,
     };
-    UI.mode = d.mode;
+    UI.mode=d.mode; UI.vsAI=d.vsAI; UI.diff=d.diff; UI.pass=d.pass; UI.side=G.humanSide;
     $('#setupScreen').classList.remove('show');
     $('#game').classList.add('show');
+    if (d.phase==='end'){ nextTurn(); return; }
     buildRoster(); renderAll();
     addLog('⏱ 已恢复上次对局','sys');
     if (isAITurn()) gset(aiTurn, 500);
@@ -2320,12 +2730,15 @@ cv.addEventListener('mousemove', e=>{
     if (h){
         if (!UI.hover || UI.hover.col!==ax.col || UI.hover.row!==ax.row){
             UI.hover = {col:ax.col, row:ax.row};
-            draw(); kick();
+            renderInspector(); draw(); kick();
         }
         cv.style.cursor = (UI.sel>=0 && UI.legal.has(ax.col+','+ax.row)) ? 'pointer' : 'default';
     }
 });
-cv.addEventListener('mouseleave', ()=>{ UI.hover = null; draw(); kick(); });
+cv.addEventListener('mouseleave', ()=>{
+    if (UI.hover) UI.inspect={...UI.hover};
+    UI.hover=null; renderInspector(); draw(); kick();
+});
 
 cv.addEventListener('click', e=>{
     if (!G || G.over) return;
@@ -2335,20 +2748,18 @@ cv.addEventListener('click', e=>{
     const ax = pixelToHex(x,y);
     const h = getHex(ax.col, ax.row);
     if (!h) return;
+    UI.inspect={col:h.col,row:h.row};
     if (UI.sel<0){
-        if (h.unit && h.unit.player===G.cur){
-            toast('已选中 '+h.unit.formula+'（⚔'+h.unit.atk.toFixed(1)+' / 🛡'+h.unit.def.toFixed(1)+'）','ok');
-            sfx('tap');
-        } else {
-            toast('先在左侧选择要部署的单位','err');
-        }
+        renderInspector();
         return;
     }
     if (G.deployed>=deployLimit()){ toast('本回合部署次数已用完（'+deployLimit()+'）','err'); sfx('err'); return; }
+    const selected=M().sides[G.cur-1].units[UI.sel];
+    if (deploymentError(h,selected,G.cur)){ renderInspector(); return; }
     const ok = deploy(h, UI.sel, G.cur);
     if (ok){
         UI.sel = -1;
-        renderRoster(); recalcLegal();
+        renderRoster(); recalcLegal(); renderInspector();
         if (G.deployed>=deployLimit()) toast('部署次数已用完，可以结束部署','ok');
     }
 });
@@ -2359,7 +2770,8 @@ cv.addEventListener('touchend', e=>{
     const t = e.changedTouches[0];
     if (!t) return;
     e.preventDefault();
-    cv.dispatchEvent(new MouseEvent('click', {clientX:t.clientX, clientY:t.clientY, bubbles:true}));
+    const pos=canvasPos(t), ax=pixelToHex(pos.x,pos.y), h=getHex(ax.col,ax.row);
+    if (h){ UI.hover=null; UI.inspect={col:h.col,row:h.row}; renderInspector(); draw(); }
 }, {passive:false});
 
 window.addEventListener('resize', ()=>{ layoutCanvasIfNeeded(); draw(); });
@@ -2444,6 +2856,14 @@ function buildSetup(){
    13. 事件绑定
    ============================================================ */
 function bindGame(){
+    $('#btnPreviewDeploy').addEventListener('click',()=>{
+        if (!G || UI.sel<0 || isAITurn()) return;
+        const pos=UI.hover || UI.inspect;
+        if (!pos) return;
+        if (deploy(getHex(pos.col,pos.row),UI.sel,G.cur)){
+            UI.sel=-1; renderRoster(); recalcLegal(); renderInspector();
+        }
+    });
     $('#btnEnd').addEventListener('click', ()=>{ endDeploy(); });
     $('#btnUndo').addEventListener('click', ()=>{ undoDeploy(); });
     $('#btnClearLog').addEventListener('click', ()=>{ $('#logList').innerHTML=''; });
@@ -2492,13 +2912,13 @@ function bindGame(){
         if (e.key===' ' && G.phase==='deploy' && !isAITurn()){
             e.preventDefault(); endDeploy();
         } else if (e.key==='Escape'){
-            UI.sel=-1; renderRoster(); recalcLegal(); draw();
+            UI.sel=-1; renderRoster(); recalcLegal(); renderInspector(); draw();
         } else if (e.key==='z' && (e.ctrlKey||e.metaKey)){
             e.preventDefault(); undoDeploy();
-        } else if (e.key>='1' && e.key<='5'){
-            const i = +e.key-1;
-            if (G.phase==='deploy' && M().sides[G.cur-1].units[i]){
-                UI.sel = UI.sel===i?-1:i; renderRoster(); recalcLegal(); sfx('tap'); draw();
+        } else if (/^[0-9]$/.test(e.key)){
+            const i = e.key==='0'?9:+e.key-1;
+            if (!G.over && !isAITurn() && G.phase==='deploy' && M().sides[G.cur-1].units[i]){
+                UI.sel = UI.sel===i?-1:i; renderRoster(); recalcLegal(); renderInspector(); sfx('tap'); draw();
             }
         }
     });
@@ -2561,10 +2981,15 @@ if (/[?&]debug\b/.test(location.search)){
         aiRole: (u) => aiRoleOf(u),
         aiIntent: (pid) => aiIntent(pid),
         aiScoreAt: (c,r,idx,pid) => aiScore(getHex(c,r), M().sides[pid-1].units[idx], pid, aiIntent(pid)),
+        aiPlan: diff => {const search=aiSearch(aiClone(G),diff||G.diff);let step;do{step=search.next();}while(!step.done);return step.value;},
+        aiDiagnostics: () => aiLastSearch,
+        aiBusy: () => !!aiJob,
         capPos: (pid) => capPos(pid),
+        pointAt: (c,r) => axialToPixel(c,r),
         neighbors: (c,r) => neighbors(c,r),
         hexDist: (a,b,c2,d2) => hexDist(a,b,c2,d2),
-        income, territory, checkWin, UI,
+        income, territory, checkWin, UI, previewDeployment, deploymentError, pairScore,
+        previewAt:(c,r,i,pid)=>previewDeployment(getHex(c,r),M().sides[pid-1].units[i],pid),
         perms: () => [...UI.legal],
         canDeployAt: (c,r) => canDeployAt(getHex(c,r), G.cur),
         redraw: () => { UI.dirty = true; draw(); },

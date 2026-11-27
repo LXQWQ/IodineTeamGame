@@ -166,6 +166,13 @@ button:disabled{cursor:not-allowed;opacity:.42}
   background:rgba(255,255,255,.05);font-size:12.5px;font-weight:600;color:var(--txt);
 }
 .tgt:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3)}
+.tgt.on{background:rgba(245,185,66,.18);border-color:var(--gold)}
+.sheet{max-height:90vh;overflow:auto}
+@media(max-width:640px){
+  .top{padding:12px;gap:12px}.fam-bar{margin-left:0;gap:6px;width:100%}
+  .fam{min-width:0;flex:1 1 44%;padding:6px 9px}
+  .wrap{padding:12px;gap:12px}.stage{min-height:0}
+}
 
 .hint{
   position:absolute;left:50%;bottom:16px;transform:translateX(-50%);
@@ -194,7 +201,7 @@ button:disabled{cursor:not-allowed;opacity:.42}
     <div class="hint" id="hint"></div>
     <div class="stage-foot">
       <div class="legend">
-        <span><b>⚗️</b>反应的</span>
+        <span><b>⚗️</b>反应格</span>
         <span><b>⚡</b>催化剂</span>
         <span><b>☢️</b>放射性</span>
         <span><b>◌</b>惰性气体</span>
@@ -257,11 +264,11 @@ button:disabled{cursor:not-allowed;opacity:.42}
     <h2 style="text-align:center">📖 玩法</h2>
     <div style="color:#b9c9dd;font-size:13.5px;line-height:1.85">
       <p style="margin:10px 0"><b>目标</b>：四族竞速，把自己家族的 <b>4 枚元素棋子</b>全部沿周期表轨道跑完一圈，先集齐者胜。</p>
-      <p style="margin:10px 0"><b>掷骰</b>：掷出 <b>6</b> 可激发一枚棋子出巢（也可用它移动已出场的棋子）；连掷三次 6 会「过度激发·电离」，最近起飞的棋子被退回基地。</p>
+      <p style="margin:10px 0"><b>掷骰</b>：掷出 <b>6</b> 可激发一枚棋子出巢（也可用它移动已出场的棋子），行动后再掷一次；连掷三次 6 会「过度激发·电离」，场上最近起飞的棋子被退回基地。每枚棋子从本族起点累计前进满 <b>52 格</b>归位，后退会扣除进度，催化剂和反应卡的前进也计入进度。</p>
 <p style="margin:10px 0"><b>保底激发</b>：如果你的棋子全都还在基地、且连续 3 次没掷出 6，第 3 次会自动按 6 处理，强制激发一枚棋子出巢 —— 不会出现「别人跑远了、自己还在仓库」的情况。</p>
-      <p style="margin:10px 0"><b>碰撞</b>：落在对手棋子所在格，把对手撞回基地；撞上<b>惰性气体格</b>上的棋子会被弹开，无效。同族两子可<b>叠子</b>同行。</p>
-      <p style="margin:10px 0"><b>格位</b>：⚗️ 反应的抽一张化学卡片（放热、催化、电解…）；⚡ 催化剂额外前进 3 格；☢️ 放射性后退 3 格；◌ 惰性气体是安全格。</p>
-      <p style="margin:10px 0"><b>化学味在哪</b>：四族各代表一条反应活性序列（碱金属 Li→Rb、卤素 F→I…），棋子的「活泼度」会影响碰撞判定——活泼者撞静止者必胜，同为活泼则按 <b>电负性差</b> 裁决。</p>
+      <p style="margin:10px 0"><b>碰撞</b>：落在对手棋子所在格，若己方移动棋子的游戏活泼值均不低于对手，将该格所有对手撞回基地，否则己方后退 1 格；<b>惰性气体格</b>上的双方可安全共存。通过「共价键」卡叠成的化合体会一起移动，单枚棋子回巢或归位后解除其连接。</p>
+      <p style="margin:10px 0"><b>格位</b>：⚗️ 反应格抽一张化学卡片（放热、催化、电解…），需要目标的卡可点选目标；⚡ 催化剂额外前进 3 格；☢️ 放射性后退 3 格；◌ 惰性气体是安全格。额外移动会结算碰撞，但不会连续触发格位事件。</p>
+      <p style="margin:10px 0"><b>化学主题</b>：四族棋子取自碱金属、碱土金属、碳族和卤素。碰撞用的活泼值是游戏数值，不作为真实反应活性或电负性的判断依据。</p>
     </div>
     <button class="btn" id="btnRulesClose" style="width:100%;margin-top:14px">明白了</button>
   </div>
@@ -292,7 +299,6 @@ const ELEMENTS = [
   {sym:'I',n:53},{sym:'Xe',n:54}
 ];
 const TRACK = 52;                       // 一圈格子数（= 走满一圈回家）
-const NOBLE_TILES = new Set([1,9,17,35,53,54]);   // He Ne Ar Kr Xe I 位置的特例在下方处理
 const NOBLE_SYMS = new Set(['He','Ne','Ar','Kr','Xe']);
 const REACTION_TILES = new Set([7,13,20,26,33,39,45,50]);
 const CATALYST_TILES = new Set([10,21,29,35,43,51]);
@@ -321,7 +327,7 @@ const REACTION_CARDS = [
   {emoji:'⚡',title:'催化合成',desc:'自己一枚棋子直接前进到下一个催化剂格。',act:'toCatalyst'},
   {emoji:'💧',title:'电解食盐水',desc:'将一名对手棋子送回基地。',act:'sendHome'},
   {emoji:'🧲',title:'离子键',desc:'自己一枚棋子和对手一枚棋子同时回巢。',act:'ionBond'},
-  {emoji:'🔗',title:'共价键',desc:'自己两枚在轨道上的棋子叠成化合体（一起移动）。',act:'formBond'},
+  {emoji:'🔗',title:'共价键',desc:'当前棋子与另一枚己方在轨道上的棋子叠成化合体（一起移动）。',act:'formBond'},
   {emoji:'💥',title:'剧烈爆炸',desc:'每位玩家各有一枚棋子被送回基地。',act:'allSendOne'},
   {emoji:'🧪',title:'溶液反应',desc:'从基地直接激发一枚棋子（无需掷 6）。',act:'freeTakeoff'},
   {emoji:'🔬',title:'还原反应',desc:'把一枚对手棋子拉回到你身后的格子。',act:'pullBack'},
@@ -339,7 +345,8 @@ function newGame(){
       return {
         key:k, name:f.name, color:f.color, light:f.light, emoji:f.emoji, series:f.series,
         pieces: f.pieces.map((p,i)=>({
-          sym:p.sym, n:p.n, base:true, pos:-1, bonded:null, done:false, react:f.reactivity[i]
+          sym:p.sym, n:p.n, base:true, pos:-1, steps:0, bonded:null, done:false,
+          launched:0, react:f.reactivity[i]
         }))
       };
     }),
@@ -354,7 +361,10 @@ function newGame(){
     picked: -1,              // 选中的己方棋子索引
     card: null,
     winner: -1,
-    round: 1
+    round: 1,
+    turnId: 0,
+    launchId: 0,
+    bondId: 0
   };
 }
 
@@ -413,8 +423,7 @@ const KIND_META = {
 const cv = $('board'), ctx = cv.getContext('2d');
 function fitCanvas(){
   const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const rect = cv.parentElement.getBoundingClientRect();
-  const side = Math.max(340, Math.min(rect.width, 760));
+  const side = Math.max(1, Math.min(cv.parentElement.clientWidth, 760));
   geo.w = side; geo.h = side;
   geo.cx = side/2; geo.cy = side/2;
   geo.R = side * 0.375;
@@ -630,11 +639,16 @@ function renderSide(){
   $('btnPass').disabled = G.phase !== 'select';
 
   $('roster').innerHTML = f.pieces.map((p,i)=>{
-    const st = p.done ? '已归位' : (p.base ? '在基地' : `第 ${p.pos} 格`);
+    const st = p.done ? '已归位' : (p.base ? '在基地' : `${p.steps}/52 格${p.bonded!==null?' 🔗':''}`);
     const cls = p.done ? 'done' : (p.base ? 'base' : (i===G.picked && G.phase==='select' ? 'on' : ''));
-    return `<div class="rp ${cls}" style="color:${f.color}">
-      <span class="s">${p.sym}</span><span class="st">${st}</span></div>`;
+    return `<button class="rp ${cls}" data-piece="${i}" style="color:${f.color}" ${G.phase!=='select' || p.done || (p.base && G.dice!==6) ? 'disabled' : ''}>
+      <span class="s">${p.sym}</span><span class="st">${st}</span></button>`;
   }).join('');
+  $('roster').querySelectorAll('[data-piece]').forEach(el=>el.onclick=()=>{
+    const i = Number(el.dataset.piece);
+    if(f.pieces[i].base) spawn(i); else pickPiece(i);
+  });
+  if(G.phase==='roll') $('diceTip').textContent = '点击「掷骰子」开始，掷出 6 可激发新棋子并再掷一次';
 }
 function hint(text, ms=2600){
   const el = $('hint');
@@ -644,65 +658,92 @@ function hint(text, ms=2600){
 }
 function renderAll(){ if(!G) return; renderTop(); renderSide(); draw(); }
 
+/* ── 行动与进度 ── */
+function later(fn, ms){
+  const game = G, turnId = G.turnId;
+  return setTimeout(()=>{
+    if(G===game && G.turnId===turnId && G.phase!=='over') fn();
+  }, ms);
+}
+function group(fi, pi){
+  const pieces = G.families[fi].pieces, p = pieces[pi];
+  if(!p || p.base || p.done) return [];
+  return pieces.map((q,i)=>({p:q,i})).filter(o=>
+    !o.p.base && !o.p.done && (o.i===pi || (p.bonded!==null && o.p.bonded===p.bonded)));
+}
+function unbond(fi, pi){
+  const pieces = G.families[fi].pieces, p = pieces[pi], id = p.bonded;
+  p.bonded = null;
+  if(id===null) return;
+  const rest = pieces.filter(q=>q.bonded===id && !q.base && !q.done);
+  if(rest.length===1) rest[0].bonded = null;
+}
+function sendHome(fi, pi){
+  const p = G.families[fi].pieces[pi];
+  unbond(fi, pi);
+  Object.assign(p, {base:true, done:false, pos:-1, steps:0, launched:0});
+}
+function takeoff(fi, pi){
+  const f = G.families[fi], p = f.pieces[pi];
+  Object.assign(p, {base:false, done:false, bonded:null, steps:0,
+    pos:FAMILIES[f.key].startIdx, launched:++G.launchId});
+}
+function shiftPiece(fi, pi, delta){
+  const f = G.families[fi];
+  const moving = group(fi, pi);
+  moving.forEach(({p,i})=>{
+    p.steps += delta;
+    if(p.steps>=TRACK){
+      unbond(fi,i);
+      p.done = true; p.pos = -1;
+      log(`✅ ${p.sym} 完成一圈，归位！`, 'ok');
+    }else{
+      p.pos = norm(FAMILIES[f.key].startIdx + p.steps);
+    }
+  });
+}
+
 /* ── 掷骰 ── */
 let _forceDie = 0;                 // 仅测试用：下一颗骰子固定点数
 function roll(){
   if(!G || G.phase!=='roll') return;
   let v = _forceDie || (1 + Math.floor(Math.random()*6));
   _forceDie = 0;
-
-  /* ── 首发保底：连续 3 次没掷出 6 且场上无棋子，强制按 6 处理 ──
-     避免「别人都跑远了，自己一枚都没出仓库」的死局。 */
-  const f0 = me();
-  const onTrack0 = f0.pieces.some(p=>!p.base && !p.done);
-  if(v===6 || onTrack0){
-    f0.stall = 0;
-  }else{
-    f0.stall = (f0.stall||0) + 1;
-    if(f0.stall >= 3 && f0.pieces.some(p=>p.base)){
-      f0.stall = 0;
-      v = 6;
-      log(`⚡ ${f0.name} 保底激发：连续 3 次未掷出 6，强制激发一枚棋子出巢`, 'hl');
+  const f = me();
+  if(v===6 || f.pieces.some(p=>!p.base && !p.done)){
+    f.stall = 0;
+  }else if(f.pieces.some(p=>p.base)){
+    f.stall = (f.stall||0) + 1;
+    if(f.stall>=3){
+      f.stall = 0; v = 6;
+      log(`⚡ ${f.name} 保底激发：连续 3 次未掷出 6，按 6 处理`, 'hl');
     }
   }
-
   G.dice = v;
   const die = $('die');
   die.classList.add('rolling');
   setTimeout(()=>die.classList.remove('rolling'), 460);
-
-  if(v===6){
-    G.consec6++;
-    if(G.consec6>=3){
-      log('⚡ 连续三次 6 — 过度激发！最近起飞的棋子电离回巢', 'bad');
-      const last = me().pieces.filter(p=>!p.base && !p.done).pop();
-      if(last){ last.base = true; last.pos = -1; log(`${last.sym} 电离退回基地`, 'bad'); }
-      G.consec6 = 0;
-      return nextTurn();
+  G.consec6 = v===6 ? G.consec6+1 : 0;
+  if(G.consec6>=3){
+    const last = f.pieces.map((p,i)=>({p,i})).filter(o=>!o.p.base && !o.p.done)
+      .sort((a,b)=>b.p.launched-a.p.launched)[0];
+    if(last){
+      log(`⚡ 连续三次 6：最近起飞的 ${last.p.sym} 过度激发，电离回巢`, 'bad');
+      sendHome(G.turn,last.i);
     }
-  }else{
-    G.consec6 = 0;
+    return nextTurn();
   }
-
-  const f = me();
-  const movable = f.pieces.map((p,i)=>({p,i})).filter(o=>!o.p.done);
-  const canSpawn = v===6 && movable.some(o=>o.p.base);
-  const canMove  = movable.some(o=>!o.p.base);
-
+  const canMove = f.pieces.some(p=>!p.base && !p.done);
+  const canSpawn = v===6 && f.pieces.some(p=>p.base && !p.done);
   if(!canMove && !canSpawn){
-    log(`🎲 掷出 ${v} 点，但没有可动的棋子`, '');
+    log(`🎲 掷出 ${v} 点，但没有可动的棋子`);
     return nextTurn();
   }
-  G.phase = 'select';
-  G.picked = -1;
-  $('diceTip').innerHTML = v===6
-    ? '掷出 <b>6</b>！点基地激发新棋子，或点轨道上的棋子移动'
-    : `掷出 <b>${v}</b> 点，点一枚轨道上的棋子移动`;
-  if(v!==6 && !canMove){
-    log('没有可移动的棋子，轮到下一家', '');
-    return nextTurn();
-  }
-  hint(v===6 ? '掷出 6：点基地激发，或点棋子移动' : `掷出 ${v} 点：点一枚棋子移动`);
+  G.phase = 'select'; G.picked = -1;
+  $('diceTip').textContent = v===6
+    ? '掷出 6：点基地或棋子清单激发，或点轨道上的棋子移动'
+    : `掷出 ${v} 点：点轨道或清单上的棋子移动`;
+  hint($('diceTip').textContent);
   renderAll();
 }
 
@@ -711,276 +752,275 @@ cv.addEventListener('click', ev=>{
   if(!G || G.phase!=='select') return;
   const r = cv.getBoundingClientRect();
   const x = ev.clientX - r.left, y = ev.clientY - r.top;
-
-  // 先判棋子
-  const f = me();
-  for(let i=0;i<f.pieces.length;i++){
-    const p = f.pieces[i];
-    if(p.base || p.done || p.pos<0) continue;
-    const tp = tilePos(p.pos);
-    const dx = x - tp.x, dy = y - (tp.y - geo.tile*1.05);
-    if(dx*dx + dy*dy < (geo.tile*0.8)**2){ return pickPiece(i); }
-  }
-  // 再判基地
+  const candidates = [];
+  const stack = {};
+  G.families.forEach((f,fi)=>f.pieces.forEach((p,pi)=>{
+    if(!p.base && !p.done){
+      (stack[p.pos] ||= []).push({fi,pi});
+    }
+  }));
+  Object.entries(stack).forEach(([pos,arr])=>{
+    const tp = tilePos(+pos);
+    arr.forEach((o,i)=>{
+      if(o.fi!==G.turn) return;
+      const off = arr.length>1 ? (i-(arr.length-1)/2)*geo.tile*0.62 : 0;
+      candidates.push({...o, distance:Math.hypot(x-tp.x-off,y-tp.y+geo.tile*1.05)});
+    });
+  });
+  candidates.sort((a,b)=>a.distance-b.distance);
+  if(candidates[0]?.distance < geo.tile*0.8) return pickPiece(candidates[0].pi);
   const b = basePos(G.turn);
-  if(Math.hypot(x-b.x, y-b.y) < geo.tile*2.0){
-    if(G.dice===6) return spawn();
-  }
-  // 空格：若已选棋子则尝试移动
-  if(G.picked>=0) return movePicked();
+  if(G.dice===6 && Math.hypot(x-b.x,y-b.y)<geo.tile*2.0) spawn();
 });
 $('btnRoll').onclick = roll;
 $('btnPass').onclick = ()=>{ if(G.phase==='select') nextTurn(); };
 
 function pickPiece(i){
+  if(G.phase!=='select') return;
   const p = me().pieces[i];
-  if(p.base || p.done) return;
+  if(!p || p.base || p.done) return;
   G.picked = i;
-  renderSide(); draw();
   movePicked();
 }
-function spawn(){
-  const f = me();
-  const idx = f.pieces.findIndex(p=>p.base && !p.done);
-  if(idx<0){ hint('基地里没有棋子了'); return; }
-  const p = f.pieces[idx];
-  p.base = false;
-  p.pos = FAMILIES[f.key].startIdx;
-  log(`🚀 ${p.sym} 激发起飞（掷出 6）`, 'hl');
+function spawn(i){
+  if(G.phase!=='select' || G.dice!==6) return;
+  const f = me(), fi = G.turn;
+  const idx = i===undefined ? f.pieces.findIndex(p=>p.base && !p.done) : i;
+  if(!f.pieces[idx]?.base || f.pieces[idx].done){ hint('基地里没有这枚棋子'); return; }
+  takeoff(fi,idx);
+  log(`🚀 ${f.pieces[idx].sym} 激发起飞（掷出 6）`, 'hl');
   G.phase = 'moving';
   renderAll();
-  setTimeout(()=>{ resolveLanding(G.turn, idx, false); }, 260);
+  later(()=>resolveLanding(fi,idx,false),260);
 }
-
 function movePicked(){
-  const f = me();
-  if(G.picked < 0){
-    hint('先点一枚自己的棋子');
-    return;
-  }
-  const p = f.pieces[G.picked];
-  if(p.base || p.done) return;
+  if(G.phase!=='select') return;
+  const fi = G.turn, pi = G.picked, p = me().pieces[pi];
+  if(!p || p.base || p.done) return;
   const from = p.pos;
-  const to = norm(from + G.dice);
-  const passed = from + G.dice >= TRACK;      // 走满一圈
-  p.pos = to;
   G.phase = 'moving';
+  shiftPiece(fi,pi,G.dice);
+  log(`🎯 ${p.sym} 前进 ${G.dice} 格（${from} → ${p.done?'归位':p.pos}）`);
   renderAll();
-  log(`🎯 ${p.sym} 前进 ${G.dice} 格（${from} → ${to}）`);
-  setTimeout(()=>{
-    if(passed){
-      p.done = true;
-      log(`✅ ${p.sym} 完成一圈，归位！`, 'ok');
-      checkWin();
-      return;
-    }
-    resolveLanding(G.turn, G.picked, true);
-  }, 300);
+  later(()=>resolveLanding(fi,pi,true),300);
 }
 
 /* ── 落点结算 ── */
 function resolveLanding(fi, pi, allowEvents){
-  const f = G.families[fi];
-  const p = f.pieces[pi];
-  const kind = tileKind(p.pos);
-
-  // 碰撞
-  let hit = null;
-  G.families.forEach((of, ofi)=>{
+  if(G.phase!=='moving') return;
+  const f = G.families[fi], p = f?.pieces[pi];
+  // 单枚归位也必须结束本次行动，不能只检查整队胜利后停在 moving。
+  if(!p || p.base || p.done) return endPhase();
+  const moving = group(fi,pi);
+  const enemies = [];
+  G.families.forEach((of,ofi)=>{
     if(ofi===fi) return;
     of.pieces.forEach((op,opi)=>{
-      if(op.base || op.done || op.pos !== p.pos) return;
-      if(tileKind(op.pos)==='noble'){ hit = {noble:true, sym:op.sym}; return; }
-      // 活泼度裁决
-      if(p.react >= op.react) hit = {f:of, fi:ofi, pi:opi, op};
-      else hit = {bounce:true, sym:op.sym};
+      if(!op.base && !op.done && op.pos===p.pos) enemies.push({fi:ofi,pi:opi,p:op});
     });
   });
-
-  if(hit && hit.noble){
-    log(`◌ ${hit.sym} 在惰性气体格上，反应惰性 — 撞击无效`, '');
-  }else if(hit && hit.bounce){
-    log(`🛡 ${hit.sym} 更活泼（电负性更高），你被弹开`, 'bad');
-    p.pos = norm(p.pos - 1);
-  }else if(hit){
-    hit.op.base = true; hit.op.pos = -1; hit.op.done = false;
-    log(`💥 ${p.sym} 撞击 ${hit.op.sym}，对手退回基地`, 'hl');
+  if(enemies.length && tileKind(p.pos)==='noble'){
+    log('◌ 惰性气体安全格：双方棋子共存');
+  }else if(enemies.some(e=>moving.some(o=>o.p.react<e.p.react))){
+    shiftPiece(fi,pi,-1);
+    log(`🛡 对手的游戏活泼值更高，${p.sym} 后退 1 格`, 'bad');
+  }else{
+    enemies.forEach(e=>{
+      sendHome(e.fi,e.pi);
+      log(`💥 ${p.sym} 撞击 ${e.p.sym}，对手退回基地`, 'hl');
+    });
   }
-
   if(!allowEvents){ renderAll(); return endPhase(); }
-
-  // 格位事件
+  // 碰撞弹开后，按实际落点结算，不能继续触发原格子的事件。
+  const kind = tileKind(p.pos);
   if(kind==='catalyst'){
     log('⚡ 催化剂：额外前进 3 格', 'ok');
-    p.pos = norm(p.pos + 3);
+    shiftPiece(fi,pi,3);
     renderAll();
-    return setTimeout(()=>resolveLanding(fi, pi, false), 320);
+    return later(()=>resolveLanding(fi,pi,false),320);
   }
   if(kind==='decay'){
     log('☢️ 放射性衰变：后退 3 格', 'bad');
-    p.pos = norm(p.pos - 3);
+    shiftPiece(fi,pi,-3);
     renderAll();
-    return setTimeout(()=>{ renderAll(); endPhase(); }, 320);
+    return later(()=>resolveLanding(fi,pi,false),320);
   }
-  if(kind==='reaction'){
-    return setTimeout(()=>drawReactionCard(fi, pi), 300);
-  }
+  if(kind==='reaction') return later(()=>drawReactionCard(fi,pi),300);
   endPhase();
 }
-
 function endPhase(){
-  G.picked = -1;
-  renderAll();
   if(G.phase==='over') return;
-  if(G.extraRoll){
+  G.picked = -1;
+  if(checkWin()) return;
+  if(G.extraRoll || G.dice===6){
+    const extra = G.extraRoll;
     G.extraRoll = false;
     G.phase = 'roll';
-    log('🌡️ 升温活化：再掷一次', 'ok');
+    log(extra ? '🌡️ 升温活化：再掷一次' : '🎲 掷出 6：再掷一次', 'ok');
     renderAll();
-    return;
-  }
-  nextTurn();
+  }else nextTurn();
 }
-
 function nextTurn(){
-  G.phase = 'roll';
-  G.dice = 0;
-  G.picked = -1;
-  G.consec6 = 0;
-  G.turn = (G.turn + 1) % 4;
-  if(G.turn === 0) G.round++;
+  if(G.phase==='over') return;
+  G.turnId++;
+  G.phase = 'roll'; G.dice = 0; G.picked = -1;
+  G.consec6 = 0; G.extraRoll = false;
+  G.turn = (G.turn+1)%4;
+  if(G.turn===0) G.round++;
   if(G.frozen[G.turn]){
     G.frozen[G.turn] = false;
-    log(`🧊 ${me().name} 被冷冻，跳过这一回合`, '');
+    G.phase = 'moving'; // 等待跳过时锁住按钮和空格键，防止插入掷骰行动。
+    log(`🧊 ${me().name} 被冷冻，跳过这一回合`);
     renderAll();
-    return setTimeout(nextTurn, 700);
+    return later(nextTurn,700);
   }
   renderAll();
 }
-
 function checkWin(){
+  if(G.phase==='over') return true;
   const f = me();
-  if(f.pieces.every(p=>p.done)){
-    G.phase = 'over';
-    G.winner = G.turn;
-    log(`🏆 ${f.name} 集齐 4 枚棋子，赢得胜利！`, 'ok');
-    renderAll();
-    setTimeout(()=>showWin(f), 260);
-    return true;
-  }
-  return false;
+  if(!f.pieces.every(p=>p.done)) return false;
+  G.phase = 'over'; G.winner = G.turn;
+  log(`🏆 ${f.name} 集齐 4 枚棋子，赢得胜利！`, 'ok');
+  renderAll();
+  const game = G;
+  setTimeout(()=>{ if(G===game && G.phase==='over') showWin(f); },260);
+  return true;
 }
 
 /* ── 反应卡 ── */
-function drawReactionCard(fi, pi){
-  const c = REACTION_CARDS[Math.floor(Math.random()*REACTION_CARDS.length)];
-  G.card = {...c, fi, pi};
+function cardTargets(c){
+  const list = [];
+  G.families.forEach((f,fi)=>f.pieces.forEach((p,pi)=>{
+    if(p.base || p.done) return;
+    const own = fi===c.fi;
+    const eligible = ['advance3','toCatalyst'].includes(c.act) ? own
+      : c.act==='formBond' ? own && pi!==c.pi &&
+        (p.bonded===null || p.bonded!==f.pieces[c.pi].bonded)
+      : ['pushBack2','sendHome','ionBond','pullBack'].includes(c.act) ? !own : false;
+    if(eligible) list.push({fi,pi});
+  }));
+  return list;
+}
+function needTarget(act){
+  return ['advance3','toCatalyst','formBond','pushBack2','sendHome','ionBond','pullBack'].includes(act);
+}
+function renderCardTargets(){
+  const c = G.card;
+  const targets = cardTargets(c);
+  $('cTargets').innerHTML = '';
+  targets.forEach(t=>{
+    const f = G.families[t.fi], p = f.pieces[t.pi];
+    const button = document.createElement('button');
+    button.className = 'tgt' + (c.target?.fi===t.fi && c.target?.pi===t.pi ? ' on' : '');
+    button.textContent = `${f.name} ${p.sym}（${p.steps}/52）`;
+    button.onclick = ()=>{ if(G.phase==='card' && G.card===c){ c.target = t; renderCardTargets(); } };
+    $('cTargets').appendChild(button);
+  });
+  $('cOk').disabled = needTarget(c.act) && targets.length>0 && !c.target;
+  $('cTip').textContent = !needTarget(c.act) ? '确认后生效'
+    : targets.length ? '点选目标后确认' : '没有可用目标，确认跳过本张卡';
+}
+function drawReactionCard(fi, pi, choice){
+  if(G.phase!=='moving') return;
+  const c = choice || REACTION_CARDS[Math.floor(Math.random()*REACTION_CARDS.length)];
+  G.card = {...c, fi, pi, target:null};
   G.phase = 'card';
   $('cEmoji').textContent = c.emoji;
   $('cTitle').textContent = c.title;
   $('cDesc').textContent = c.desc;
-  $('cTargets').innerHTML = '';
-  $('cTip').textContent = '反应的抽卡 · 效果立即生效';
+  $('cOk').textContent = '确认';
+  renderCardTargets();
   $('cardModal').classList.add('show');
   $('cOk').onclick = ()=>applyCard(G.card);
   log(`⚗️ 落在反应格，抽到「${c.title}」`, 'hl');
   renderAll();
 }
-
-function needTarget(act){
-  return ['pushBack2','sendHome','ionBond','pullBack'].includes(act);
-}
 function applyCard(c){
-  if(!c || c.fi == null || c.pi == null) return;
-  const f = G.families && G.families[c.fi];
-  if(!f || !f.pieces){ $('cardModal').classList.remove('show'); log('⚠️ 反应卡目标已失效，本张跳过', 'bad'); renderAll(); endPhase(); return; }
-  const p = f.pieces[c.pi];
-  if(!p){ $('cardModal').classList.remove('show'); log('⚠️ 反应卡目标棋子已不存在，本张跳过', 'bad'); renderAll(); endPhase(); return; }
-  const opp = () => {
-    const list = [];
-    G.families.forEach((of,ofi)=>{
-      if(ofi===c.fi) return;
-      of.pieces.forEach((op,opi)=>{ if(!op.base && !op.done) list.push({of,ofi,op,opi}); });
-    });
-    return list;
-  };
-
-  switch(c.act){
-    case 'advance3': {
-      p.pos = norm(p.pos + 3);
-      log(`🔥 放热反应：${p.sym} 前进 3 格`, 'ok');
+  if(G.phase!=='card' || !c || c!==G.card) return;
+  const f = G.families[c.fi], p = f?.pieces[c.pi];
+  if(!p || p.base || p.done) return;
+  const targets = cardTargets(c);
+  const target = targets.find(t=>t.fi===c.target?.fi && t.pi===c.target?.pi);
+  if(needTarget(c.act) && targets.length && !target) return;
+  // 先消费卡片并锁定阶段，避免重复点击多次应用效果。
+  G.card = null; G.phase = 'moving';
+  $('cardModal').classList.remove('show');
+  let landing = null;
+  if(needTarget(c.act) && !target){
+    log(`⚗️ ${c.title}：没有可用目标，跳过`);
+  }else switch(c.act){
+    case 'advance3':
+      shiftPiece(target.fi,target.pi,3); landing = target;
+      log('🔥 放热反应：目标前进 3 格', 'ok');
       break;
-    }
-    case 'pushBack2': {
-      const t = opp().sort((a,b)=>b.op.pos-a.op.pos)[0];
-      if(t){ t.op.pos = norm(t.op.pos - 2); log(`❄️ 吸热反应：${t.op.sym} 后退 2 格`, 'ok'); }
+    case 'pushBack2':
+      shiftPiece(target.fi,target.pi,-2); landing = target;
+      log('❄️ 吸热反应：目标后退 2 格', 'ok');
       break;
-    }
-    case 'allBack1': {
-      G.families.forEach(of=>of.pieces.forEach(op=>{ if(!op.base && !op.done) op.pos = norm(op.pos-1); }));
+    case 'allBack1':
+      G.families.forEach(of=>of.pieces.forEach(op=>{
+        if(!op.base && !op.done){ op.steps--; op.pos = norm(op.pos-1); }
+      }));
       log('⚖️ 酸碱中和：全场棋子后退 1 格', 'hl');
       break;
-    }
     case 'toCatalyst': {
-      let q = p.pos;
-      for(let k=1;k<=TRACK;k++){ const t = norm(p.pos+k); if(CATALYST_TILES.has(t)){ q=t; break; } }
-      p.pos = q;
-      log(`⚡ 催化合成：${p.sym} 直达催化剂格`, 'ok');
+      const q = f.pieces[target.pi];
+      let distance = 1;
+      while(distance<TRACK && !CATALYST_TILES.has(norm(q.pos+distance))) distance++;
+      shiftPiece(target.fi,target.pi,distance); landing = target;
+      log('⚡ 催化合成：目标前进到下一个催化剂格', 'ok');
       break;
     }
-    case 'sendHome': {
-      const t = opp().sort((a,b)=>b.op.pos-a.op.pos)[0];
-      if(t){ t.op.base = true; t.op.pos = -1; log(`💧 电解：${t.op.sym} 被送回基地`, 'ok'); }
+    case 'sendHome':
+      sendHome(target.fi,target.pi);
+      log('💧 电解：目标被送回基地', 'ok');
       break;
-    }
-    case 'ionBond': {
-      const t = opp().sort((a,b)=>b.op.pos-a.op.pos)[0];
-      p.base = true; p.pos = -1;
-      if(t){ t.op.base = true; t.op.pos = -1; }
-      log(`🧲 离子键：双方各有一枚棋子回巢`, 'hl');
+    case 'ionBond':
+      sendHome(c.fi,c.pi); sendHome(target.fi,target.pi);
+      log('🧲 离子键：双方各有一枚棋子回巢', 'hl');
       break;
-    }
     case 'formBond': {
-      const mate = f.pieces.find(o=>o!==p && !o.base && !o.done);
-      if(mate){ mate.bonded = p.sym; log(`🔗 共价键：${p.sym} 与 ${mate.sym} 结成化合体`, 'ok'); }
-      else log('🔗 共价键：场上没有第二枚棋子，无效', '');
+      const members = [...group(c.fi,c.pi), ...group(target.fi,target.pi)];
+      const bond = ++G.bondId;
+      members.forEach(o=>{ o.p.pos = p.pos; o.p.steps = p.steps; o.p.bonded = bond; });
+      log('🔗 共价键：己方棋子叠成化合体，一起移动', 'ok');
       break;
     }
-    case 'allSendOne': {
-      G.families.forEach(of=>{
-        const t = of.pieces.filter(o=>!o.base && !o.done).sort((a,b)=>b.pos-a.pos)[0];
-        if(t){ t.base = true; t.pos = -1; }
+    case 'allSendOne':
+      G.families.forEach((of,fi)=>{
+        const t = of.pieces.map((op,pi)=>({p:op,pi})).filter(o=>!o.p.base && !o.p.done)
+          .sort((a,b)=>b.p.steps-a.p.steps)[0];
+        if(t) sendHome(fi,t.pi);
       });
-      log('💥 剧烈爆炸：每家各有一枚棋子回巢', 'bad');
+      log('💥 剧烈爆炸：每家进度最高的一枚棋子回巢', 'bad');
       break;
-    }
     case 'freeTakeoff': {
-      const idx = f.pieces.findIndex(o=>o.base && !o.done);
-      if(idx>=0){ const q = f.pieces[idx]; q.base = false; q.pos = FAMILIES[f.key].startIdx; log(`🧪 溶液反应：${q.sym} 直接激发`, 'ok'); }
+      const pi = f.pieces.findIndex(q=>q.base && !q.done);
+      if(pi>=0){ takeoff(c.fi,pi); landing = {fi:c.fi,pi}; }
+      log(pi>=0 ? '🧪 溶液反应：直接激发一枚棋子' : '🧪 溶液反应：基地没有棋子，跳过', 'ok');
       break;
     }
     case 'pullBack': {
-      const t = opp().sort((a,b)=>Math.abs(a.op.pos-p.pos)-Math.abs(b.op.pos-p.pos))[0];
-      if(t){ t.op.pos = norm(p.pos - 1); log(`🔬 还原反应：${t.op.sym} 被拉到 ${t.op.pos} 格`, 'ok'); }
+      const q = G.families[target.fi].pieces[target.pi];
+      shiftPiece(target.fi,target.pi,-norm(q.pos-norm(p.pos-1))); landing = target;
+      log('🔬 还原反应：目标被拉到当前棋子身后的格子', 'ok');
       break;
     }
-    case 'freeze': {
-      const nxt = (c.fi + 1) % 4;
-      G.frozen[nxt] = true;
-      log(`🧊 低温冷冻：${G.families[nxt].name} 将跳过一回合`, 'ok');
+    case 'freeze':
+      G.frozen[(c.fi+1)%4] = true;
+      log(`🧊 低温冷冻：${G.families[(c.fi+1)%4].name} 将跳过一回合`, 'ok');
       break;
-    }
-    case 'extraRoll': {
+    case 'extraRoll':
       G.extraRoll = true;
-      log('🌡️ 升温活化：本回合可以再掷一次', 'ok');
+      log('🌡️ 升温活化：本回合再掷一次', 'ok');
       break;
-    }
   }
-  G.card = null;
-  $('cardModal').classList.remove('show');
   renderAll();
-  if(!checkWin()) endPhase();
+  if(landing) resolveLanding(landing.fi,landing.pi,false);
+  else endPhase();
 }
+
 
 /* ── 胜利 ── */
 function showWin(f){
@@ -991,6 +1031,7 @@ function showWin(f){
   $('cTip').textContent = `共 ${G.round} 回合`;
   $('cardModal').classList.add('show');
   $('cOk').textContent = '再来一局';
+  $('cOk').disabled = false;
   $('cOk').onclick = ()=>location.reload();
   burst();
 }
@@ -1019,6 +1060,10 @@ function burst(){
 /* ── 启动 ── */
 function boot(){
   G = newGame();
+  _forceDie = 0;
+  $('cardModal').classList.remove('show');
+  clearTimeout($('hint')._t);
+  $('hint').classList.remove('show');
   renderLog();
   log('🎲 对局开始：四族竞速，掷出 6 激发棋子', 'hl');
   renderAll();
@@ -1039,18 +1084,25 @@ setInterval(()=>{ if(G && G.phase!=='over') draw(); }, 120);
 if(location.search.indexOf('debug')>=0){
   window.__el = {
     get G(){ return G; },
-    roll, spawn, pickPiece, movePicked, nextTurn, tileKind, tilePos, basePos,
+    roll, spawn, pickPiece, movePicked, nextTurn, tileKind, tilePos, basePos, reset:boot,
     setDice(v){ G.dice = v; },
     forceDice(v){ _forceDie = v; },
-    forcePiece(fi,pi,pos){ const p=G.families[fi].pieces[pi]; p.base=false; p.pos=pos; p.done=false; renderAll(); },
+    forcePiece(fi,pi,pos,steps){
+      const f=G.families[fi], p=f.pieces[pi];
+      unbond(fi,pi);
+      Object.assign(p,{base:false,pos:norm(pos),done:false,
+        steps:steps ?? norm(pos-FAMILIES[f.key].startIdx),launched:++G.launchId});
+      renderAll();
+    },
     setTurn(i){ G.turn = i; renderAll(); },
     phase(p){ G.phase = p; renderAll(); },
-    card(c){ applyCard(c); },
+    card(c){ G.phase='moving'; drawReactionCard(c.fi??G.turn,c.pi??0,c); },
     win(fi){ G.families[fi].pieces.forEach(p=>{p.base=false;p.done=true;}); G.turn=fi; checkWin(); },
     stats(){ return {turn:G.turn, phase:G.phase, dice:G.dice,
       fam:G.families.map(f=>({name:f.name, done:f.pieces.filter(p=>p.done).length,
         base:f.pieces.filter(p=>p.base).length,
-        board:f.pieces.filter(p=>!p.base&&!p.done).length, pos:f.pieces.map(p=>p.pos)}))}; }
+        board:f.pieces.filter(p=>!p.base&&!p.done).length, pos:f.pieces.map(p=>p.pos),
+        steps:f.pieces.map(p=>p.steps)}))}; }
   };
 }
 </script>
