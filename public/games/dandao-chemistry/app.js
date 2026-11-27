@@ -494,7 +494,6 @@
         "三七", "山药", "六一泥"
     ];
     // ======================= Supabase 配置 =======================
-    const SUPABASE_URL = 'https://supabase.iteamgame.dpdns.org';
     const SUPABASE_ANON_KEY = 'sb_publishable_wH0spS1pkkrKe6pu7AwUKA_2cSK95rG';
     let supabase = null;
     let cloudAvailable = false;
@@ -1756,7 +1755,7 @@
     // ======================= 初始化 Supabase 与登录 =======================
     function initSupabase(){
         try{
-            supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+            supabase=window.SupabaseRoute.createClient(window.supabase,SUPABASE_ANON_KEY);
             supabase.from('feedbacks').select('count',{count:'exact',head:true}).then(()=>{ cloudAvailable=true; console.log('云服务可用'); if(isLoggedIn) initCloudSync(); }).catch(err=>{ console.warn('云服务不可用，降级本地',err); cloudAvailable=false; });
         }catch(e){ console.warn('Supabase 初始化失败',e); cloudAvailable=false; }
     }

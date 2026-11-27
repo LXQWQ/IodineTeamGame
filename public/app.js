@@ -1,6 +1,5 @@
     document.addEventListener('DOMContentLoaded', () => {
-        // 已通过 Cloudflare Worker 反向代理，使用自定义域名
-        const SUPABASE_URL = 'https://supabase.iteamgame.dpdns.org';
+        // Supabase 请求优先使用一级域名转接，故障时回退旧域名
         const SUPABASE_ANON_KEY = 'sb_publishable_wH0spS1pkkrKe6pu7AwUKA_2cSK95rG';
         let supabase = null;
         // ======================= 辅助函数 =======================
@@ -1774,7 +1773,7 @@
         // ======================= 初始化 =======================
         function initSupabase() {
             try {
-                supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+                supabase = window.SupabaseRoute.createClient(window.supabase, SUPABASE_ANON_KEY);
                 // 监听登录状态变化
                 supabase.auth.onAuthStateChange(() => {
                     updateAuthUI();
@@ -1908,7 +1907,7 @@
     const SITE_VERSION = {
         year: 2026,        // 年份（显示取后两位：26）
         updateIndex: 4,    // 本年度中型及以上更新次数（2月#1 / 5月#2 / 10月#3 / 11月#4）
-        pushCount: 217,    // 本年度 GitHub 推送次数（每次提交推送都要 +1）
+        pushCount: 218,    // 本年度 GitHub 推送次数（每次提交推送都要 +1）
         date: '1128',      // 最近一次更新日期 MMDD
         snapshot: true     // true = 快照版本（带 w 段与日期）；false = 正式版本
     };

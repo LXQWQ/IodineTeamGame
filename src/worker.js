@@ -14,8 +14,23 @@ const GEMINI_VIA_HTGEMINI = 'https://htgmn.iteamgame.dpdns.org/';
 const GEMINI_DIRECT = 'https://hteamgame.com/api/gemini/generate';
 
 // ===================== 安全基线 =====================
-// Supabase 自建域名（用于可选强鉴权时校验调用方 JWT）
-const SUPABASE_ORIGIN = 'https://supabase.iteamgame.dpdns.org';
+// Supabase 转接域名（用于可选强鉴权时校验调用方 JWT）
+const SUPABASE_ORIGINS = [
+  'https://supabase.iodineteam.org',
+  'https://supabase.iteamgame.dpdns.org',
+];
+
+async function fetchSupabaseUser(headers) {
+  for (const origin of SUPABASE_ORIGINS) {
+    try {
+      const response = await fetch(`${origin}/auth/v1/user`, { headers });
+      if (response.ok || response.status < 500) return response;
+    } catch (_) {
+      // 新域名不可达时继续请求旧转接；401 等鉴权错误不重试。
+    }
+  }
+  return null;
+}
 
 // /api/chat 输入上限（超出即拒绝，不静默截断）
 const MAX_PUZZLE = 4000;         // 单条题面（含汤面/提示等文本）
@@ -369,8 +384,7 @@ export default {
           }
           const idHeaders = { authorization: auth };
           if (env.SUPABASE_ANON_KEY) idHeaders.apikey = env.SUPABASE_ANON_KEY;
-          const who = await fetch(`${SUPABASE_ORIGIN}/auth/v1/user`, { headers: idHeaders })
-            .catch(() => null);
+          const who = await fetchSupabaseUser(idHeaders);
           if (!who || !who.ok) {
             return new Response(JSON.stringify({ error: 'Unauthorized' }), {
               status: 401, headers: { 'Content-Type': 'application/json', ...chatCors },

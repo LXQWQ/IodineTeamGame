@@ -1,7 +1,7 @@
 !(function(){
-const SPU='https://supabase.iteamgame.dpdns.org',SPK='sb_publishable_wH0spS1pkkrKe6pu7AwUKA_2cSK95rG';
+const SPK='sb_publishable_wH0spS1pkkrKe6pu7AwUKA_2cSK95rG';
 let sp=null,spOk=false,cu=null;
-async function iSp(){try{sp=window.supabase.createClient(SPU,SPK);const{error}=await sp.from('evz_rankings').select('count',{count:'exact',head:true});if(!error)spOk=true}catch(e){}const s=localStorage.getItem('iodine_current_user');if(s&&s!=='null')cu=s}
+async function iSp(){try{sp=window.SupabaseRoute.createClient(window.supabase,SPK);const{error}=await sp.from('evz_rankings').select('count',{count:'exact',head:true});if(!error)spOk=true}catch(e){}const s=localStorage.getItem('iodine_current_user');if(s&&s!=='null')cu=s}
 function esc(s){return s?s.replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]||m)):''}
 async function sySc(s){if(!cu||!spOk)return;try{await sp.from('evz_rankings').upsert({user_name:cu,score:s,updated_at:new Date().toISOString()},{onConflict:'user_name'})}catch(e){}}
 async function ldRk(){const c=d('rankC');if(!spOk){c.innerHTML='<div style="text-align:center;padding:20px;color:var(--txt2)">排行榜离线</div>';return}try{const{data,e}=await sp.from('evz_rankings').select('user_name,score').order('score',{ascending:false}).limit(8);if(e||!data||!data.length){c.innerHTML='<div style="text-align:center;padding:20px;color:var(--txt2)">暂无排行数据</div>';return}c.innerHTML='<div style="display:flex;flex-direction:column;gap:4px">'+data.map((u,i)=>`<div style="display:flex;justify-content:space-between;padding:8px 12px;background:rgba(255,255,255,0.02);border-radius:8px"><span>${i+1}. ${esc(u.user_name)}</span><span style="color:var(--gd);font-weight:700">${u.score}分</span></div>`).join('')+'</div>'}catch(ex){c.innerHTML='<div style="text-align:center;padding:20px">加载失败</div>'}}

@@ -245,6 +245,7 @@
         @media (max-width:800px){.elements-sidebar{width:180px}.element-symbol{font-size:1rem}.game-area{min-width:500px}}
     </style>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-route.js?v=1"></script>
 </head>
 <body>
 <div class="game-layout">
@@ -326,7 +327,6 @@
 <script>
     (function(){
         // ======================= Supabase 配置 =======================
-        const SUPABASE_URL = 'https://supabase.iteamgame.dpdns.org';
         const SUPABASE_ANON_KEY = 'sb_publishable_wH0spS1pkkrKe6pu7AwUKA_2cSK95rG';
         let supabase = null;
         let cloudAvailable = false;
@@ -335,7 +335,7 @@
 
         async function initSupabaseAndUser() {
             try {
-                supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+                supabase = window.SupabaseRoute.createClient(window.supabase, SUPABASE_ANON_KEY);
                 const { error } = await supabase.from('evz_rankings').select('count', { count: 'exact', head: true });
                 if (error) throw error;
                 cloudAvailable = true;
