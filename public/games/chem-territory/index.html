@@ -498,7 +498,7 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
         <p><b>② 补偿</b>：领土落后方按差距获得补给（最多 +20），被压制时仍有翻盘资金。</p>
         <p><b>③ 部署</b>：每回合最多部署 2 个（首回合双方各只能部署 1 个），只能放在自己的领地，或与自己领地相邻的中立格。</p>
         <p><b>④ 反应</b>：相邻的敌对单位交战，按战力从高到低结算，胜者吞并对方格子。<b>每个单位每回合只交战一次</b>。</p>
-        <p><b>⑤ 行军</b>：自带「行军」特性的单位会自动朝敌方首都方向推进 1 格（只走空地，不主动闯敌境）。</p>
+        <p><b>⑤ 行军</b>：自带「行军」特性的单位会自动朝敌方首都方向推进 1 格（只走空地，不主动闯敌境），<b>移动后只占据落脚的那一格，不再向外同化</b>。</p>
         <p><b>⑥ 同化</b>：存活的单位把相邻的<b>中立空地</b>转化为自己的领土。</p>
         <p><b>⑦ 渗透</b>：单位会把周围 6 格里<b>没有驻兵</b>的格子「环境」往自己这侧推——几级兵就能同时影响几格（强蚀/氧化再多 1 格）。同一格被渗透 4 次即易主。</p>
         <p>这条很关键：敌方没放兵的空地，靠部队在旁边施压就能一步步拿下来，不会出现「明明围住了却打不动」的死局。看棋盘底色就能看出压力方向。</p>
@@ -515,7 +515,7 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
         <p><b>扩张</b>：部署时立刻同化 1 格相邻中立地。便宜、铺地快。</p>
         <p><b>缓冲</b>：削弱对方环境加成一半。守土型，别指望它杀人。</p>
         <p><b>先锋</b>：<b>离本王城越远攻击越高</b>（每格 +0.16）——推得越深越致命，但脱离本土也没有驻防加成。</p>
-        <p><b>行军</b>：每回合自动朝敌方首都推进 1 格，不花部署次数。适合铺前线，但会被正面拦住。</p>
+        <p><b>行军</b>：每回合自动朝敌方首都推进 1 格，不花部署次数。<b>只占落脚格、不再同化</b>——它是一支「会走路的占点兵」，铺得动但打不开局面。</p>
         <p><b>氧化</b>：同化范围 +1，铺场效率高。</p>
         <p><b>守土</b>：<b>越靠近本王城防御越高</b>（每格 +0.18，<b>最多 +0.9</b>）——回防很硬，但不再是绝对防御。每方<b>最多同时驻留 2 个守土单位</b>：围一圈坦克把王城封死的老套路已经行不通。</p>
         <p><b>支援</b>：相邻友军攻击 +0.8（最多 +2）。本身很脆，但它能把一支杂兵变成破防线。</p>
@@ -947,9 +947,9 @@ function deploy(hex, unitIdx, pid, silent){
     if (!canDeployAt(hex,pid)){ toast('只能部署在自己的领地或相邻中立格','err'); sfx('err'); return false; }
     if (homeCappedFor(pid, u)){ toast(`守土单位最多同时驻留 ${HOME_UNIT_CAP} 个`,'err'); sfx('err'); return false; }
 
-    // 撤销快照
-    if (!SIM.on) G.undo.push({
-        hexes: JSON.parse(JSON.stringify(G.hexes)),
+    // 撤销快照：只记录人类玩家的手动部署（AI 的 silent 部署不入栈，避免跨回合串栈）
+    if (!SIM.on && !silent) G.undo.push({
+        pid, hexes: JSON.parse(JSON.stringify(G.hexes)),
         res: me.res, deployed: G.deployed, kills: me.kills,
     });
     if (!SIM.on && G.undo.length>6) G.undo.shift();
@@ -983,7 +983,13 @@ function deploy(hex, unitIdx, pid, silent){
 
 function undoDeploy(){
     if (G.phase!=='deploy') { toast('只能在自己的部署阶段撤销','err'); return; }
-    const snap = G.undo.pop();
+    // 只撤销自己的快照（防止跨回合/AI 快照串栈）
+    let snap = null;
+    while (G.undo.length){
+        const s = G.undo.pop();
+        if (!s) continue;
+        if (s.pid==null || s.pid===G.cur){ snap = s; break; }
+    }
     if (!snap){ toast('没有可撤销的操作','err'); return; }
     G.hexes = snap.hexes;
     G.players[G.cur-1].res = snap.res;
@@ -1196,6 +1202,8 @@ function resolveAssimilation(){
     for (const h of units){
         const u = h.unit;
         if (!u) continue;
+        // 行军单位只占「移动后的轨迹格」，不再向外同化（否则等于每回合免费吃 3 格）
+        if (u.abi==='march') continue;
         let range = 1 + Math.floor((u.power-1)/2);   // 1..3，战力越高铺得越快
         if (u.abi==='oxidize') range += 1;
         if (u.abi==='corrode') range = Math.min(3, range*2);
@@ -1343,10 +1351,12 @@ function decayWild(){
 
 /* ---------- 经济 ----------
    负反馈设计：
-   · 领地维护费：超过 SOFT_CELLS 格后每格额外 0.4，抑制"领地越大越无解"
+   · 领地维护费：超过 SOFT_CELLS 格后每格额外 0.5，抑制"领地越大越无解"
    · 落后补偿：领土落后方按差距补给（上限 +20），让对局能被追回
    ------------------------------------ */
-const SOFT_CELLS = 15;
+const SOFT_CELLS = 12;
+/* 资源上限：与其让数字堆到 180、200 变成摆设，不如封顶，逼玩家把资源变成场面 */
+const RES_CAP = 120;
 
 function income(pid){
     const opp = pid===1?2:1;
@@ -1355,7 +1365,7 @@ function income(pid){
         const h = getHex(c,r);
         if (h.owner===pid){
             count++;
-            if (h.cap===pid) base += 8; else base += 3;
+            if (h.cap===pid) base += 6; else base += 2;
         }
         if (h.unit && h.unit.player===pid) units++;
     }
@@ -1367,10 +1377,10 @@ function income(pid){
         }
     }
     const over = Math.max(0, count - SOFT_CELLS);
-    const upkeep = units + Math.round(over * 0.4);
+    const upkeep = units + Math.round(over * 0.5);
     // 落后补偿（只看领土差，与资源无关，避免滚资源）
     const gap = Math.max(0, territory(opp) - count);
-    const catchup = Math.min(20, Math.round(gap * 1.2));
+    const catchup = Math.min(14, Math.round(gap * 1.2));
     return {total: base + bonus + catchup - upkeep, base, bonus, upkeep, count, units, catchup, over};
 }
 function territory(pid){
@@ -1412,9 +1422,9 @@ function beginTurn(){
     UI.undoDirty = true;
 
     const inc = income(G.cur);
-    G.players[G.cur-1].res = Math.max(0, G.players[G.cur-1].res + inc.total);
+    G.players[G.cur-1].res = Math.min(RES_CAP, Math.max(0, G.players[G.cur-1].res + inc.total));
     addLog(`── 第 ${G.turn} 回合 · ${M().sides[G.cur-1].name} ──`,'turn');
-    addLog(`  补给 +${inc.total}⚡（领地 ${inc.base}${inc.bonus?` + pH ${inc.bonus}`:''}${inc.upkeep?` − 维护 ${inc.upkeep}`:''}）`,'sys');
+    addLog(`  补给 +${inc.total}⚡（地盘 ${inc.count} 格 +${inc.base}${inc.bonus?` + pH ${inc.bonus}`:''}${inc.catchup?` + 追赶 ${inc.catchup}`:''}${inc.upkeep?` − 维护 ${inc.upkeep}`:''}）`,'sys');
     if (inc.total>0) sfx('coin');
 
     buildRoster();
@@ -1425,6 +1435,8 @@ function beginTurn(){
 function endDeploy(force){
     if (!G || G.over || G.phase!=='deploy') return;
     if (!force && isAITurn()) return;
+    /* 回合结束后不再允许撤销（撤销栈按回合隔离，避免跨回合串栈） */
+    G.undo = [];
     G.phase = 'reaction';
     UI.sel = -1;
     renderHud();
@@ -2476,6 +2488,8 @@ if (/[?&]debug\b/.test(location.search)){
         MODES,
         newGame,
         deploy: (c,r,i) => deploy(getHex(c,r), i, G.cur, true),
+        /* 与真人点棋盘完全同路径（不带 silent，会写入 undo 栈） */
+        deployHuman: (c,r,i) => deploy(getHex(c,r), i, G.cur),
         deployFor: (c,r,i,pid) => deploy(getHex(c,r), i, pid, true),
         endPhase: () => endDeploy(true),
         ai: () => aiTurn(),
