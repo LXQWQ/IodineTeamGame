@@ -134,7 +134,9 @@
     set('profileRole', d.role || d.type);
     set('profileName', d.name);
     set('profileDesc', d.desc || '');
-    set('profileTip', d.tip || '');
+    set('profileTip', '专属机制：'+d.trait.name+' · 详细条件见下方');
+    set('profileTrait', d.trait.name+' · '+d.trait.text);
+    set('profileCounter','应对：'+d.trait.counter);
     const st = $('profileStats');
     if (st) {
       st.innerHTML = '';
@@ -153,21 +155,32 @@
         ['X+J', d.moves?.cr?.name || '—', 0, '蹲攻 · 下段，只能蹲防'],
         ['空中J', d.moves?.air?.name || '—', 0, '跳攻 · 中段，只能站防'],
         ['冲刺J', d.moves?.dash?.name || '—', 0, '冲刺攻击 · 突进追击'],
-        ['X+K', d.moves?.launch?.name || '—', d.moves?.launch?.cost || 0, '上挑 · 把对手打浮空'],
-        ['K', d.moves?.s1?.name || '—', d.moves?.s1?.cost || 0, d.moves?.s1?.note || '突进 / 位移技'],
-        ['L', d.moves?.s2?.name || '—', d.moves?.s2?.cost || 0, d.moves?.s2?.note || '主力输出技'],
-        ['U', d.moves?.ult?.name || '—', d.moves?.ult?.cost || 0, d.moves?.ult?.note || '超必杀 · 需气槽']
+        ['X+K', d.moves?.launch?.name || '—', d.moves?.launch?.cost || 0, '上挑 · 可格挡，命中浮空'],
+        ['K', d.moves?.s1?.name || '—', d.moves?.s1?.cost || 0, describeMove(d.moves.s1)],
+        ['L', d.moves?.s2?.name || '—', d.moves?.s2?.cost || 0, describeMove(d.moves.s2)],
+        ['U', d.moves?.ult?.name || '—', d.moves?.ult?.cost || 0, describeMove(d.moves.ult)]
       ];
       list.forEach(([key, name, cost, note]) => {
         const row = document.createElement('div');
         row.className = 'move-item';
         row.innerHTML = '<kbd>' + key + '</kbd>' +
           '<span><b>' + name + '</b><small>' + note + '</small></span>' +
-          '<span class="cost">' + (cost || '—') + '</span>';
+          '<span class="cost">' + (cost ? cost+' 气' : '免费') + '</span>';
         mv.appendChild(row);
       });
     }
     drawPortrait(d);
+  }
+
+  function describeMove(move) {
+    const bits = [];
+    bits.push(move.spawn?.type==='proj'?'飞弹':move.spawn?.type==='zone'?'区域控制':move.buff?'强化自身':move.dash?'突进攻击':'近身攻击');
+    const effects = [...new Set([move.onHit,move.spawn?.onEnter,...(move.effects||[])].filter(Boolean))];
+    if(effects.length)bits.push(effects.map(e=>STATUS_LABEL[e]||e).join(' / '));
+    if(move.require==='water')bits.push('水区或水样');
+    else if(move.reagent)bits.push('消耗试剂');
+    if(move.noHot)bits.push('高温禁用');
+    return bits.join(' · ');
   }
 
   function drawPortrait(d) {
@@ -189,7 +202,7 @@
   function setInput(action, down, source) {
     let set = S.sources.get(action);
     if (!set) { set = new Set(); S.sources.set(action, set); }
-    if (down) { set.add(source); if (S.latch) S.latch.add(action); }
+    if (down) { if(!set.has(source) && S.latch)S.latch.add(action);set.add(source); }
     else set.delete(source);
     // 高亮触屏键
     document.querySelectorAll('.ctrl[data-key]').forEach((el) => {
@@ -206,7 +219,6 @@
     S.sources.forEach((set, action) => { if (set.size && action in inp) inp[action] = true; });
     if (S.latch.size) S.latch.forEach((action) => { if (action in inp) inp[action] = true; });
     // 防御 + 轻攻击 = 投技：不清掉 light，交给 fight.js 优先判定（throw 只加在按下那一帧的边沿上）
-    if (inp.block && inp.light) inp.throw = true;
     return inp;
   }
   function clearLatch() { if (S.latch) S.latch.clear(); }
@@ -225,7 +237,9 @@
 
   const KEY_ALIAS = { arrowleft: 'a', arrowright: 'd', arrowup: 'w', arrowdown: 'x', ' ': 'w' };
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { togglePause(); return; }
+    if(document.querySelector('dialog[open]'))return;
+    if (e.key === 'Escape') { if(!e.repeat)togglePause(); return; }
+    if(!S.started || S.match?.paused || S.match?.over)return;
     const k = KEY_ALIAS[e.key.toLowerCase()] || e.key.toLowerCase();
     const act = KEYMAP[k];
     if (!act) return;
@@ -248,9 +262,9 @@
       const down = (ev) => {
         ev.preventDefault();
         if (el.setPointerCapture && ev.pointerId != null) { try { el.setPointerCapture(ev.pointerId); } catch (e) {} }
-        setInput(act, true, 'pt' + (el.dataset.key));
+        setInput(act, true, 'pt' + ev.pointerId);
       };
-      const up = (ev) => { ev.preventDefault(); setInput(act, false, 'pt' + (el.dataset.key)); };
+      const up = (ev) => { ev.preventDefault(); setInput(act, false, 'pt' + ev.pointerId); };
       el.addEventListener('pointerdown', down);
       el.addEventListener('pointerup', up);
       el.addEventListener('pointercancel', up);
@@ -283,22 +297,25 @@
       const m = d.moves[SLOT_OF[key]];
       if (!m) return;
       if (b) b.textContent = m.name;
-      if (sm) sm.textContent = '耗能 ' + m.cost + (m.meterCost ? ' · 气 ' + m.meterCost : '');
+      if (sm) sm.textContent = '气 ' + m.cost;
       let tip = m.name + '：' + (m.note || '') + (m.log ? '\n' + m.log : '');
       if (key === 'k' && d.moves?.launch) {
-        tip += '\n\n按住 S（下）再按 K → ' + d.moves.launch.name +
-          '：上挑，把对手打浮空（耗能 ' + d.moves.launch.cost + '）';
+        tip += '\n\n按住 X（下）再按 K → ' + d.moves.launch.name +
+          '：上挑，把对手打浮空（气 ' + d.moves.launch.cost + '）';
       }
-      el.setAttribute('title', tip);
+        el.setAttribute('title', tip);
     });
   }
 
   function startMatch() {
+    showResult.done=false;
+    document.body.classList.add('in-battle');
     S.match = F.createMatch({
       p: S.pickP, e: S.pickE, stage: S.pickStage, mode: S.mode,
       aiLevel: S.mode === 'pvp' ? null : S.mode
     });
     S.acc = 0; S.last = 0; S.started = true;
+    $('trainingReset').hidden=S.mode!=='training';
     releaseAll();
     $('select').hidden = true;
     $('battle').hidden = false;
@@ -316,6 +333,7 @@
 
   function backToLobby() {
     S.started = false;
+    document.body.classList.remove('in-battle');
     if (S.raf) { cancelAnimationFrame(S.raf); S.raf = 0; }
     releaseAll();
     $('battle').hidden = true;
@@ -324,9 +342,10 @@
   }
 
   function togglePause() {
-    if (!S.match || S.match.over) return;
+    if (!S.started || !S.match || S.match.over) return;
     const m = S.match;
     m.paused = !m.paused;
+    releaseAll();S.acc=0;S.last=performance.now();
     const ov = $('overlay');
     if (!ov) return;
     ov.hidden = !m.paused;
@@ -391,7 +410,7 @@
 
   /* 普通实验室：水槽（玻璃槽 + 水位 + 龙头 + 气泡）—— 这是「水槽/空气」里的水槽 */
   function drawSink() {
-    const x = 40, top = F.GROUND - 118, w = 116, h = 96;
+    const x = F.STAGE_W/2-58, top = F.GROUND - 118, w = 116, h = 96;
     X.save();
     // 支架
     X.fillStyle = '#2f4440';
@@ -906,6 +925,19 @@
     drawFx(m);
     X.restore();
 
+    // 致盲采用平稳的雾幕，不闪屏；保留轮廓与 HUD，状态结束时淡出。
+    const blind = m.p.statuses.find(s => s.type === 'blind' && s.dur > 0);
+    if (blind) {
+      X.save();
+      X.globalAlpha = Math.min(1, blind.dur / 30);
+      const fog = X.createRadialGradient(W / 2, H / 2, W * .12, W / 2, H / 2, W * .65);
+      fog.addColorStop(0, 'rgba(228,230,213,.08)');
+      fog.addColorStop(1, 'rgba(228,230,213,.48)');
+      X.fillStyle = fog;
+      X.fillRect(0, 0, W, H);
+      X.restore();
+    }
+
     // 连段提示
     if (m.callout > 0 && m.calloutText) {
       X.save();
@@ -955,32 +987,56 @@
     put('timer', Math.ceil(m.timer / F.FPS));
     put('roundLabel', 'ROUND ' + String(m.round).padStart(2, '0'));
     put('roundOf', 'BO3 · 第 ' + m.round + ' 回合 · ' + m.p.wins + ':' + m.e.wins);
+    for(const [side,f] of [['p',m.p],['e',m.e]]){
+      const trait=F.traitView(f);
+      put(side+'trait',trait.name);put(side+'traitDetail',trait.detail);
+      put(side+'guard','防御 '+Math.round(f.guardMeter)+'/100 · 气 '+Math.floor(f.meter)+'/100');
+    }
+    document.querySelectorAll('#touch .actions .ctrl[data-key]').forEach(el=>{
+      const key=SLOT_OF[el.dataset.key],move=key&&F.FIGHTERS[m.p.id].moves[key];
+      if(!move)return;
+      const reason=F.moveAllowed(m,m.p,key,move),cd=m.p.cd[key]||0;
+      el.classList.toggle('unavailable',!!reason);
+      el.setAttribute('aria-disabled',String(!!reason));
+      el.querySelector('small').textContent=cd>0?'冷却 '+(cd/F.FPS).toFixed(1)+'s':reason==='reagent'?'试剂耗尽':reason==='water'?'缺少水样':reason==='stage'?'场景不符':'气 '+F.moveCost(m,move)+(reason==='meter'?' · 不足':'');
+    });
 
     const tag = (box, f) => {
       const el = $(box);
       if (!el) return;
-      const arr = (f.statuses || []).map((s) => STATUS_LABEL[s.type] || s.type);
+      const arr = (f.statuses || []).map(s=>(STATUS_LABEL[s.type]||s.type)+(s.pow>1?' ×'+s.pow:''));
       if (f.buffs && f.buffs.passiveShield > 0) arr.push('护盾' + f.buffs.passiveShield);
       if (f.guardMeter < F.GUARD_MAX) arr.push('防御' + Math.round(f.guardMeter));
       el.innerHTML = arr.map((t) => '<span>' + t + '</span>').join('');
     };
     tag('pstatuses', m.p); tag('estatuses', m.e);
 
-    if (full || !syncHud.last || m.log.length !== syncHud.last) {
-      syncHud.last = m.log.length;
+    if (full || syncHud.last!==m.log[0]) {
+      syncHud.last = m.log[0];
       const msg = $('message');
-      if (msg && m.log.length) msg.textContent = m.log[m.log.length - 1];
+      if (msg) msg.textContent = m.log[0]||'';
       const cl = $('chemLog');
-      if (cl) cl.textContent = m.log.slice(-6).join('\n');
+      if (cl) cl.textContent = m.log.slice(0,6).join('\n');
     }
   }
   const STATUS_LABEL = {
     corrosion: '腐蚀', oxidation: '氧化', precip: '沉淀', blind: '致盲',
-    poison: '中毒', passive: '钝化', burn: '灼烧', freeze: '冻结'
+    poison: '中毒', passive: '钝化', burn: '灼烧', freeze: '低温',mark:'标记',
+    sodium:'钠附着',potassium:'钾附着',conductive:'导电'
   };
 
   /* ---------------- 绑定 ---------------- */
   function bindLobby() {
+    const showSheet=id=>{
+      const dialog=$(id);dialog.wasRunning=!!(S.started&&S.match&&!S.match.paused&&!S.match.over);
+      if(dialog.wasRunning){S.match.paused=true;releaseAll();}
+      dialog.showModal();
+    };
+    document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).close()));
+    document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',()=>{
+      if(d.wasRunning&&S.started&&S.match&&!S.match.over){S.match.paused=false;S.acc=0;S.last=performance.now();}
+      d.wasRunning=false;releaseAll();
+    }));
     document.querySelectorAll('.mode-picks button').forEach((b) => {
       b.addEventListener('click', () => {
         document.querySelectorAll('.mode-picks button').forEach((x) => { x.classList.remove('sel'); x.setAttribute('aria-pressed', 'false'); });
@@ -1005,15 +1061,16 @@
       e.currentTarget.textContent = S.sound ? '音效 开' : '音效 关';
       if (S.sound) tone(520, 0.08, 'square', 0.05);
     });
-    $('helpBtn')?.addEventListener('click', () => $('helpDialog')?.showModal?.());
+    $('trainingReset')?.addEventListener('click',()=>{if(S.mode==='training')startMatch();});
+    $('helpBtn')?.addEventListener('click', () => showSheet('helpDialog'));
     $('notesBtn')?.addEventListener('click', () => {
       const c = $('notesContent');
       if (c) c.textContent = (S.match?.log || []).join('\n') || '（暂无记录）';
-      $('notesDialog')?.showModal?.();
+      showSheet('notesDialog');
     });
     $('enemySel')?.addEventListener('change', (e) => { S.pickE = e.target.value; renderEnemyPicks(); });
     $('stageSel')?.addEventListener('change', (e) => { S.pickStage = e.target.value; renderStagePicks(); });
-    window.addEventListener('blur', () => { releaseAll(); if (S.match && !S.match.over && !S.match.paused) togglePause(); });
+    window.addEventListener('blur', () => { releaseAll(); if (S.started && S.match && !S.match.over && !S.match.paused) togglePause(); });
   }
 
   function boot() {

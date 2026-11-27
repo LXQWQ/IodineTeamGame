@@ -458,6 +458,7 @@ eq('heightOf 未知高度回 mid', F.heightOf('???'), 'mid');
   eq('lab 超必气耗不变 50', F.moveCost(mk('lab'), F.FIGHTERS.H.moves.ult), 50);
   const ms = mk('sealed');
   const ml = mk('lab');
+  ms.p.meter=100;ml.p.meter=100;
   F.startAction(ms, ms.p, 's1');
   F.startAction(ml, ml.p, 's1');
   ok('sealed 冷却更慢', ms.p.cd.s1 > ml.p.cd.s1, ms.p.cd.s1 + ' vs ' + ml.p.cd.s1);
@@ -465,6 +466,7 @@ eq('heightOf 未知高度回 mid', F.heightOf('???'), 'mid');
 {
   /* lab 水槽：普攻击破 → 生成水区 + 燃爆标签解锁 */
   const m = mk('lab', 'Na', 'O');
+  m.p.x=440;
   m.water = 0;
   eq('无水时遇水燃爆没有 ignite 标签',
     F.moveTags(m, m.p, F.FIGHTERS.Na.moves.s2, 's2').indexOf('ignite'), -1);
@@ -510,6 +512,7 @@ eq('heightOf 未知高度回 mid', F.heightOf('???'), 'mid');
 }
 {
   const m = mk();
+  m.p.meter=100;
   F.step(m, Object.assign(F.emptyInput(), { down: true, s1: true }), null);
   eq('上挑 = down + s1 → launch', m.p.action && m.p.action.key, 'launch');
 }
@@ -527,6 +530,7 @@ eq('heightOf 未知高度回 mid', F.heightOf('???'), 'mid');
 }
 {
   const m = mk();
+  m.p.meter=100;
   F.step(m, Object.assign(F.emptyInput(), { s1: true }), null);
   eq('s1 键位 → s1', m.p.action && m.p.action.key, 's1');
   ok('s1 出招有 startup/active/recovery 三段',
@@ -682,8 +686,10 @@ eq('heightOf 未知高度回 mid', F.heightOf('???'), 'mid');
   m.e.onGround = true;
   m.e.hitstun = 0;
   m.e.blockstun = 0;
+  m.p.meter=25;
   const before = m.e.stable;
   F.step(m, Object.assign(F.emptyInput(), { block: true, light: true }), null);
+  for(let i=0;i<9;i++)F.step(m,F.emptyInput(),F.emptyInput());
   ok('近身投技打穿格挡', m.e.stable < before, before + ' → ' + m.e.stable);
 }
 {

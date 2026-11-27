@@ -74,7 +74,10 @@
       require: o.require || null,
       drain: o.drain || 0,            // 命中后按伤害比例回复自身稳定度（汞齐化 / 原电池）
       markScale: o.markScale || 0,    // 目标带「标记」时，每层额外增伤比例
-      noKb: !!o.noKb                  // 命中不产生击退（铅室压制）
+      noKb: !!o.noKb,
+      tags: o.tags || [], effects: o.effects || [],
+      chemical: !!o.chemical, oxidation: !!o.oxidation, flame: !!o.flame,
+      corrosive: !!o.corrosive
     };
   }
 
@@ -162,7 +165,7 @@
       name: '碳', sym: 'C', type: '变换', archetype: 'shift',
       max: 1100, speed: 5, jump: 14, w: 72, h: 144, style: '材料 / 变换',
       formula: 'C', role: '材料 / 变换', tip: '护甲抗物理，滑移换位置。密闭低氧改变终式。',
-      desc: '同素异形体切换；根据氧供改变燃烧路径。',
+      desc: '金刚石护甲与石墨滑移分别强化防御和机动；终式消耗材料状态增伤。',
       moves: {
         s1: mv({ name: '金刚石护甲', cost: 24, startup: 6, active: 1, recovery: 12, dmg: 0, hitbox: null, meterGain: 6, buff: { diamond: 250 }, log: '金刚石材料护甲：提升物理防御，不抵抗所有化学攻击。' }),
         s2: mv({ name: '石墨滑移', cost: 24, startup: 5, active: 1, recovery: 12, dmg: 0, hitbox: null, meterGain: 6, inv: [0, 18], dash: { vx: 15, frames: 13 }, buff: { graphite: 210 }, log: '切换石墨材料模块；不是常温下瞬间改变同素异形体。' }),
@@ -219,7 +222,7 @@
       name: '磷', sym: 'P', type: '自燃', archetype: 'control',
       max: 880, speed: 5.6, jump: 14.6, w: 70, h: 142, style: '白磷 / 自燃',
       formula: 'P₄', role: '非金属 / 自燃', tip: '白磷在空气中自燃；贴身就点着，别拖。',
-      desc: '白磷常温自燃，红磷需点燃；毒性另计。',
+      desc: '白磷在空气中易氧化、着火，红磷更稳定；技能使用白磷模块。',
       moves: {
         s1: mv({ name: '白磷附着', cost: 18, startup: 6, active: 3, recovery: 12, dmg: 12, hitbox: { x: 30, y: 34, w: 66, h: 62 }, hitstun: 15, blockstun: 9, hitstop: 4, kb: { x: 2.6 }, meterGain: 7, guard: 'mid', onHit: 'burn', log: 'P₄ + 5O₂ → P₄O₁₀，白磷在空气中自燃。' }),
         s2: mv({ name: '磷化氢雾', cost: 30, startup: 10, active: 2, recovery: 17, dmg: 0, hitbox: null, meterGain: 8, spawn: { at: 10, type: 'zone', kind: 'phosphine', dur: 240, w: 230, h: 180, ox: 16, oy: -180, dmg: 4, continuous: true, onEnter: 'poison', opt: { chemical: true } }, log: 'PH₃ 剧毒且可自燃；区域内持续伤害。' }),
@@ -241,7 +244,7 @@
       name: '铜', sym: 'Cu', type: '连锁', archetype: 'pressure',
       max: 1050, speed: 5.3, jump: 14.4, w: 72, h: 145, style: '导电 / 连锁',
       formula: 'Cu', role: '金属 / 导电', tip: '导电连锁会跳一次；两个目标重叠时最赚。',
-      desc: '良导体；电流可越过一次传导。',
+      desc: '良导体；借外部电源建立导电回路，再以带电技能引发追击。',
       moves: {
         s1: mv({ name: '铜丝抽击', cost: 20, startup: 6, active: 3, recovery: 13, dmg: 15, hitbox: { x: 32, y: 32, w: 84, h: 62 }, hitstun: 16, blockstun: 10, hitstop: 4, kb: { x: 3 }, meterGain: 8, guard: 'mid' }),
         s2: mv({ name: '导电连锁', cost: 30, startup: 9, active: 2, recovery: 16, dmg: 0, hitbox: null, meterGain: 9, spawn: { at: 9, type: 'proj', proj: 'cu', spd: 11, dmg: 18, r: 12, opt: { chemical: true }, chain: true }, log: '铜是良导体：电流沿导路传递，可越过一次。' }),
@@ -340,7 +343,7 @@
       max: 980, speed: 5.7, jump: 14.8, w: 70, h: 143,
       style: '贵金属 / 催化', formula: 'Ag', role: '金属 / 催化',
       tip: '先叠标记，再用终式引爆；层数越高越狠。',
-      desc: '催化剂的典型：自身不被消耗，却让反应一轮比一轮快。',
+      desc: '银镜析出与银盐模块，以表面标记衔接终式；标记增伤是游戏抽象。',
       moves: {
         s1: mv({ name: '银镜析出', cost: 20, startup: 6, active: 3, recovery: 13, dmg: 14,
           hitbox: { x: 30, y: 36, w: 72, h: 58 }, hitstun: 16, blockstun: 10, hitstop: 4,
@@ -371,7 +374,7 @@
           log: '汞蒸气吸入即中毒：区域内持续掉血。' }),
         ult: mv({ name: '汞齐化', cost: 74, meterCost: 50, startup: 14, active: 5, recovery: 26, dmg: 38,
           hitbox: { x: 12, y: 10, w: 186, h: 152 }, hitstun: 28, blockstun: 15, hitstop: 8,
-          kb: { x: 7.4, y: -3 }, meterGain: 0, guard: 'mid', juggle: 2, drain: 0.85,
+          kb: { x: 7.4, y: -3 }, meterGain: 0, guard: 'mid', juggle: 2, drain: 0.65,
           log: '汞与多数金属形成汞齐：夺取对方骨架，大量转化为自身稳定度。' })
       }
     },
@@ -385,7 +388,7 @@
       moves: {
         s1: mv({ name: '铅板护体', cost: 24, startup: 8, active: 1, recovery: 14, dmg: 0, hitbox: null, meterGain: 6,
           buff: { armor: 260, passive: 200, passiveShield: 1 },
-          log: '铅板致密：击退被大幅削弱，并挡下一次化学侵蚀。' }),
+          log: '铅板减弱击退，两次物理命中不会中断动作；化学攻击与投技仍可打断。' }),
         s2: mv({ name: '铅锤下压', cost: 32, startup: 12, active: 4, recovery: 20, dmg: 26,
           hitbox: { x: 20, y: 16, w: 120, h: 120 }, hitstun: 24, blockstun: 14, hitstop: 8,
           kb: { x: 5.2, y: -2 }, meterGain: 10, guard: 'mid', juggle: 1,
@@ -497,12 +500,76 @@
     });
   });
 
+  /* 元素机制为格斗抽象；数值不代表真实反应速率或元素间的通用克制表。 */
+  const TRAITS = {
+    H: { name:'扩散动量', text:'移动积累动量；满 60 后，下一次爆鸣或终式伤害 +20%。', counter:'逼其防守，动量会衰减。' },
+    O: { name:'氧供循环', text:'站在自己的助燃区内加速回气；氧化弹施加氧化，火焰可借氧区增幅。', counter:'离开氧区，避免在区内接燃烧招。' },
+    Na: { name:'钠滴附着', text:'钠弹留下附着；遇水燃爆消耗附着增伤 20%。缺水可消耗两份随身水样之一。', counter:'挡住钠弹；拉开距离等待附着消失。' },
+    Cl: { name:'湿氯侵蚀', text:'氯域施加腐蚀；次氯漂白消耗腐蚀增伤 20%，腐蚀攻击能破坏保护膜。', counter:'跳出气体区；水样耗尽后漂白弹不可用。' },
+    C: { name:'双相材料', text:'金刚石减物理伤害，石墨加速；带任一材料状态命中终式时增伤 20% 并消耗材料。', counter:'抓切换收招；化学伤害绕过金刚石减伤。' },
+    Fe: { name:'铁壁反击', text:'成功格挡积累最多 3 层铁壁；终式每层增伤 8%，命中时消耗。', counter:'用投技破守，或诱使其终式空振。' },
+    Mg: { name:'白焰眩光', text:'白光灼痕施加灼烧；终式同时施加灼烧和致盲。', counter:'格挡阻止附加状态；进入水区灭火。' },
+    Al: { name:'氧化膜再生', text:'连续 4 秒未受伤且未腐蚀时，自动重建一次保护膜；两性溶解可破膜。', counter:'持续施压或先用腐蚀破膜。' },
+    Si: { name:'载流子蓄积', text:'直接命中的回气翻倍，并储存最多 3 层载流子；终式每层增伤 8%。', counter:'格挡不会替硅储存载流子。' },
+    P: { name:'附着燃烧', text:'白磷附着叠加最多 3 层灼烧；终式按已有灼烧层数增伤后重新点燃。', counter:'水区灭火，或在其接近前打断。' },
+    S: { name:'沉淀封路', text:'硫粉减速，硫化氢区域施加中毒；终式消耗沉淀状态增伤 20%。', counter:'跳跃越过气体区，避免带着沉淀硬拼。' },
+    Cu: { name:'导电回路', text:'导电弹留下导电标记；下一次带电技能消耗标记增伤 25%。', counter:'格挡导电弹，或等标记消退再接近。' },
+    N: { name:'低温脆化', text:'液氮叠加最多 3 层低温；终式按层数增伤并消耗低温。低温可扑灭灼烧。', counter:'离开液氮区；火焰命中会解除低温。' },
+    K: { name:'激烈水反应', text:'钾弹附着后水上爆燃增伤 30%，但反噬更高；缺水可使用有限水样。', counter:'挡弹、离开水区，惩罚长收招。' },
+    Ca: { name:'沉积堡垒', text:'岩壁提供 60 点镀层；站定时防御值恢复更快，石灰水以低段施加沉淀。', counter:'投技破守；跳攻打站定的钙。' },
+    Zn: { name:'牺牲镀层', text:'镀锌层最多吸收 90 点伤害并清除腐蚀；放电命中可回收部分稳定度。', counter:'用持续伤害消耗血线，别让放电命中。' },
+    Ag: { name:'银镜标记', text:'银镜与银盐弹叠加自己的标记；终式每层增伤 35%，命中后消耗。', counter:'格挡防止标记；离开其近身攻击范围。' },
+    Hg: { name:'液态渗流', text:'滑移加速、蒸气中毒；汞齐化对金属恢复 65% 实伤，对其他角色恢复 25%。', counter:'跳出蒸气，抓滑移的收招。' },
+    Pb: { name:'致密重甲', text:'铅板期间可承受两次物理命中而不中断动作；仍扣血，投技和化学攻击可打断。', counter:'化学攻击、投技，或骗完两次重甲。' },
+    I: { name:'显色追踪', text:'碘区与显色技叠加自己的标记；终式每层增伤 40%，命中后消耗。', counter:'离开紫烟，让 5 秒标记自然消退。' }
+  };
+  const METALS = new Set(['Na','K','Mg','Al','Fe','Cu','Ca','Zn','Ag','Hg','Pb']);
+  function tune(id, key, fields) { Object.assign(FIGHTERS[id].moves[key], fields); }
+  // 直接攻击、飞弹和区域共用同一份元数据，避免生成物丢失吸血、标签和附加效果。
+  tune('H','s2',{flame:true}); tune('H','ult',{flame:true});
+  tune('Na','s1',{effects:['sodium']}); tune('Na','s2',{flame:true});
+  tune('K','s1',{effects:['potassium']}); tune('K','s2',{flame:true});
+  tune('Cl','s1',{chemical:true,corrosive:true,effects:['corrosion']});
+  tune('Cl','s2',{oxidation:true,chemical:true,corrosive:true});
+  tune('Mg','s2',{flame:true}); tune('Mg','ult',{flame:true,effects:['burn','blind']});
+  tune('P','s1',{flame:true}); tune('P','ult',{flame:true});
+  tune('Al','s2',{chemical:true,corrosive:true}); tune('Al','ult',{flame:true});
+  tune('S','s2',{effects:['poison']}); tune('S','ult',{chemical:true,corrosive:true});
+  tune('Cu','s2',{effects:['conductive']});
+  tune('Ag','s2',{effects:['mark']}); tune('I','ult',{markScale:.4});
+  tune('N','ult',{onHit:null});
+  tune('Ca','s1',{buff:{passive:340,passiveShield:1,armor:200,sacrifice:60}});
+  tune('Pb','s1',{buff:{armor:260,armorHits:2}});
+  tune('Cu','s2',{name:'导电回路',log:'外部电源驱动铜导线；导电标记增伤为格斗抽象。'});
+  tune('P','s1',{log:'白磷在空气中易氧化并着火：P₄ + 5O₂ → P₄O₁₀。'});
+  tune('P','s2',{log:'磷化物试剂模块供气：PH₃ 有毒，含 P₂H₄ 等杂质时可自燃；本招不表示磷单质直接变成 PH₃。'});
+  tune('P','ult',{log:'白磷附着燃烧，强度由供氧和温度决定；灼烧层数为游戏数值。'});
+  tune('S','s1',{log:'携带的硫化物溶液提供 S²⁻；与部分金属离子可形成难溶硫化物，减速为游戏抽象。'});
+  tune('Cu','ult',{log:'惰性电极电解 CuSO₄ 溶液：2CuSO₄ + 2H₂O → 2Cu + O₂↑ + 2H₂SO₄（外部电源）。'});
+  tune('C','ult',{flame:true});
+  Object.values(FIGHTERS).forEach(d=>{
+    d.trait=TRAITS[d.sym]; d.tip=d.trait.text;
+    for(const [key,move] of Object.entries(d.moves)) {
+      move.cost=move.meterCost || move.cost;
+      move.meterCost=move.cost;
+      move.tags=move.tags.slice();
+      if(['Cu','Zn','Si'].includes(d.sym) && ['s1','s2','ult'].includes(key)) move.tags.push('charged');
+      if(move.flame) move.tags.push('hot');
+      if(d.sym==='N' && ['s1','ult'].includes(key)) move.tags.push('cold');
+    }
+  });
+  Object.values(LIGHT_SETS).forEach(set=>{
+    set[0].cancelInto=['l2','s1'];
+    set[1].cancelInto=['l3','s1','s2'];
+    set[2].cancelInto=['s1','s2','ult'];
+  });
+
   /* ─────────────────────────── 6 座场景 ─────────────────────────── */
   const STAGES = {
     lab: { name: '普通实验室', icon: 'H₂O', note: '水槽 / 空气', tip: '普攻击破水槽后形成水区', rate: 1, dmgMul: 1 },
     hot: { name: '高温坩埚台', icon: 'Δ', note: '高温 / 空气', tip: '燃烧更强，冷浓硝酸钝化不可用', rate: 1, dmgMul: 1, flame: 1.2, noPassive: true },
     sealed: { name: '密闭反应舱', icon: 'O₂↓', note: '密闭 / 低氧', tip: '气体滞留，区域效果持续更久', rate: 1.25, dmgMul: 1 },
-    cold: { name: '低温液氮舱', icon: 'T↓', note: '低温 / 空气', tip: '冷却加长，氧化伤害降低', rate: 0.75, dmgMul: 1, cold: true },
+    cold: { name: '低温液氮舱', icon: 'T↓', note: '低温 / 空气', tip: '冷却加长，回气与放热伤害降低', rate: 1.2, dmgMul: 1, cold: true },
     electro: { name: '电解池', icon: '⚡', note: '通电 / 水相', tip: '每 15 秒全体麻痹，连锁攻击增强', rate: 1, dmgMul: 1, zap: 900 },
     catalyst: { name: '催化剂床', icon: 'Cat.', note: '催化剂 / 常温', tip: '招式恢复 -20%，伤害 -10%', rate: 1, dmgMul: 0.9, fastRecover: 0.8 }
   };
@@ -560,7 +627,7 @@
     if (!r) return Math.round(amount);
     return Math.round((amount * r.n) / r.d);
   }
-  function posInt(v) { return v > 0 ? Math.round(v) : 0; }
+  function posInt(v) { return Number.isFinite(v) && v > 0 ? Math.round(v) : 0; }
 
   /* ---------------- 通道 / 管线阶段 ---------------- */
   const CHANNELS = ['direct', 'chip', 'dot', 'true', 'self'];
@@ -644,7 +711,7 @@
     perfectGuard: 15,
     guardCancel: 50,
     throwCost: 25,
-    regen: 0.05,
+    regen: 0.12,
     regenTraining: 0.8,
     regenCold: R(65, 100),
     regenSi: 2
@@ -700,24 +767,22 @@
     gas: { O: 1, Cl: 1, N: 1, Hg: 1, S: 1, P: 1 },
     charged: { Cu: 1, Zn: 1, Ag: 1, Na: 1, K: 1, Ca: 1, Mg: 1, Al: 1, Pb: 1, Fe: 1, I: 1 }
   };
-  const GAS_ZONES = { oxygen: 1, ozone: 1, chlorine: 1, phosphine: 1, h2s: 1, hgvap: 1, i2: 1, agcl: 1, hclo: 1 };
+  const GAS_ZONES = { oxygen: 1, ozone: 1, chlorine: 1, phosphine: 1, h2s: 1, hgvap: 1, i2: 1 };
   const OXIDIZABLE = { C: 1, H: 1, Na: 1, Mg: 1, P: 1 };
   const WATER_SINK_DUR = 600;
 
   /* 招式标签：cold / hot / gas / charged / skill / ignite，场景表按标签取乘子 */
   function moveTags(m, f, move, key) {
-    const tags = [];
+    const tags = move && move.tags ? move.tags.slice() : [];
     if (!move) return tags;
     const k = key || '';
-    if (move.onHit === 'freeze' || FIGHTER_TAGS.cold[f.id]) tags.push('cold');
-    if (move.onHit === 'burn' || FIGHTER_TAGS.hot[f.id]) tags.push('hot');
+    if (move.onHit === 'freeze') tags.push('cold');
+    if (move.flame || move.onHit === 'burn') tags.push('hot');
     const sp = move.spawn;
     if (sp && ((sp.type === 'zone' && GAS_ZONES[sp.kind]) || (sp.type === 'proj' && GAS_ZONES[sp.proj]))) tags.push('gas');
-    else if (FIGHTER_TAGS.gas[f.id] && (k === 's1' || k === 's2' || k === 'ult')) tags.push('gas');
-    if (FIGHTER_TAGS.charged[f.id]) tags.push('charged');
     if (k === 's1' || k === 's2' || k === 'ult') tags.push('skill');
-    if (f.id === 'Na' && move.require === 'water' && m && m.water > 0) tags.push('ignite');
-    return tags;
+    if (['Na','K'].includes(f.id) && move.require === 'water' && waterAvailable(m,f)) tags.push('ignite');
+    return [...new Set(tags)];
   }
 
   /* ---------------- 伤害包 ---------------- */
@@ -749,10 +814,12 @@
         kb: s.kb || { x: 3, y: 0 },
         meterGain: s.meterGain == null ? 6 : s.meterGain,
         onHit: s.onHit || null,
+        effects: s.effects ? s.effects.slice() : [],
         drain: s.drain || 0,
         markScale: s.markScale || 0,
         noKb: !!s.noKb,
         chemical: !!s.chemical,
+        corrosive: !!s.corrosive,
         oxidation: !!s.oxidation,
         flame: !!s.flame,
         heavy: !!s.heavy,
@@ -798,6 +865,7 @@
     const ctx = pack.ctx;
     const meta = pack.meta;
     const pureSelf = pack.channels.direct + pack.channels.chip + pack.channels.dot + pack.channels.true === 0;
+    const contact = pack.channels.direct > 0;
 
     /* 1) packet ------------------------------------------------------------ */
     let sumIn = 0;
@@ -815,7 +883,7 @@
     }
 
     /* 3) invuln ------------------------------------------------------------ */
-    if (target.inv > 0 && !pureSelf) {
+    if (target.inv > 0 && !pureSelf && pack.channels.true === 0) {
       trace('invuln', false, 'invuln', { inv: target.inv });
       return out;
     }
@@ -827,7 +895,7 @@
     const facingAttacker = attacker
       ? sign((attacker.x + attacker.w / 2) - (target.x + target.w / 2)) === target.face
       : true;
-    const wantsBlock = !!target.blockHeld && target.onGround && target.hitstun <= 0 && target.blockstun <= 0;
+    const wantsBlock = !!target.blockHeld && !target.action && target.onGround && target.hitstun <= 0 && target.guardBroken <= 0;
     const canBlock = wantsBlock && facingAttacker && ctx.blockable !== false;
     const blocked = canBlock && pack.channels.direct > 0 && canBlockHeight(height, stance);
     meta.guard = blocked;
@@ -838,7 +906,8 @@
 
     /* 5) breakcheck：这次格挡是否打空防御值 ------------------------------- */
     const guardCost = guardCostFor(pack.channels.direct > 0 ? pack.channels.direct : pack.channels.chip, mods);
-    const willBreak = blocked && target.guardMeter <= guardCost;
+    const perfect = blocked && target.justGuarded > 0;
+    const willBreak = blocked && !perfect && target.guardMeter <= guardCost;
     const inBreakWindow = target.guardBroken > 0;
     trace('breakcheck', true, blocked ? (willBreak ? 'break' : 'hold') : 'n/a', {
       guardCost, willBreak, breakWindow: inBreakWindow
@@ -846,7 +915,7 @@
 
     /* 6) split：通道分解 --------------------------------------------------- */
     /* 6a) 钝化膜：吸收一次化学攻击（不格挡时） */
-    if (ctx.chemical && !blocked && !pureSelf && target.buffs.passiveShield > 0) {
+    if (ctx.chemical && !blocked && !pureSelf && target.buffs.passiveShield > 0 && !ctx.corrosive && pack.channels.true===0) {
       target.buffs.passiveShield = 0;
       target.buffs.passive = 0;
       target.statuses = target.statuses.filter((s) => s.type !== 'passive');
@@ -863,10 +932,13 @@
       return out;
     }
 
+    if(ctx.corrosive && (contact||pack.channels.dot>0) && !blocked){ target.buffs.passiveShield=0; target.buffs.passive=0; }
+
     /* 6b) 格挡时 direct 转成 chip（固定比例，不吃连段衰减、不吃破防加成） */
     if (blocked) {
       pack.channels.chip += rapply(pack.channels.direct, CHIP_RATIO);
       pack.channels.direct = 0;
+      if(perfect) pack.channels.chip=0;
     }
 
     /* 6c) 浮空追打上限：超过 JUGGLE_MAX 后不再有 direct 伤害 */
@@ -906,9 +978,10 @@
       if (ctx.flame && hasZone(m, 'oxygen', target)) ratio = rmul(ratio, R(150, 100));
       if (hasStatus(target, 'freeze')) ratio = rmul(ratio, R(110, 100));
       if (ctx.markScale) {
-        const mk = markCount(target);
+        const mk = markCount(target,attacker);
         if (mk) ratio = rmul(ratio, R(100 + Math.round(mk * ctx.markScale * 100), 100));
       }
+      ratio=rmul(ratio,elementRatio(m,target,attacker,pack));
       pack.channels.direct = posInt(rapply(pack.channels.direct, ratio));
     }
     if (pack.channels.chip > 0 && blocked) pack.channels.chip = posInt(rapply(pack.channels.chip, mods.chip));
@@ -955,9 +1028,9 @@
     });
 
     /* 8) meter：削韧 + 气槽 ------------------------------------------------- */
-    if (attacker && attacker !== target) {
+    if (attacker && attacker !== target && contact && !out.juggled) {
       const baseGain = blocked ? rapply(ctx.meterGain, METER_TABLE.attackBlock) : rapply(ctx.meterGain, METER_TABLE.attackHit);
-      attacker.meter = clamp(attacker.meter + rapply(baseGain, mods.meter), 0, METER_MAX);
+      attacker.meter = clamp(attacker.meter + rapply(baseGain, mods.meter)*(attacker.id==='Si'&&!blocked?2:1), 0, METER_MAX);
     }
     const takenAmount = out.applied.direct + out.applied.chip + out.applied.dot + out.applied.true;
     const takenGain = takenAmount > 0
@@ -968,9 +1041,7 @@
     if (blocked) {
       target.guardMeter = clamp(target.guardMeter - guardCost, 0, GUARD_MAX);
       /* 完美防御：命中前 3 帧内才按下防御 */
-      if (target.justGuarded > 0) {
-        target.stable = clamp(target.stable + out.applied.chip, 0, target.max);
-        out.applied.chip = 0;
+      if (perfect) {
         target.meter = clamp(target.meter + METER_TABLE.perfectGuard, 0, METER_MAX);
         target.guardMeter = GUARD_MAX;
         target.justGuarded = 0;
@@ -989,8 +1060,8 @@
     trace('meter', true, 'ok', { guardCost: blocked ? guardCost : 0, guardMeter: Math.round(target.guardMeter) });
 
     /* 9) stun：硬直 / 击退 / 浮空 ------------------------------------------ */
-    const isDot = meta.source === 'dot';
-    const dir = attacker ? sign((attacker.x + attacker.w / 2) - (target.x + target.w / 2)) || 1 : 1;
+    const isDot = meta.source === 'dot' || (!contact && !blocked);
+    const dir = attacker ? sign((target.x + target.w / 2) - (attacker.x + attacker.w / 2)) || attacker.face || 1 : 1;
     if (blocked) {
       target.blockstun = Math.max(target.blockstun, ctx.blockstun);
       if (willBreak) {
@@ -1013,13 +1084,18 @@
         trace('stun', true, 'blockstun', { stun: ctx.blockstun });
       }
     } else if (!isDot) {
-      if (out.applied.direct + out.applied.chip > 0 || pack.channels.true > 0) {
+      if (out.applied.direct + out.applied.chip > 0 && !out.juggled) {
+        const armored=target.buffs.armor>0 && target.buffs.armorHits>0 && !ctx.chemical && meta.source!=='throw';
+        if(armored) target.buffs.armorHits--;
+        if(!armored){
         target.hitstun = Math.max(target.hitstun, ctx.hitstun);
         target.state = 'hitstun';
         target.stateT = 0;
         target.action = null;
         target.hitThisAction = false;
-        target.kb = (ctx.kb && ctx.kb.x ? ctx.kb.x : 3) * dir;
+        target.canCancelUntil=-1;
+        }
+        target.kb = (ctx.kb && ctx.kb.x!=null ? ctx.kb.x : 3) * dir;
         if (ctx.kb && ctx.kb.y) target.vy = ctx.kb.y;
         if (target.buffs.armor > 0) {
           target.kb *= 0.35;
@@ -1055,7 +1131,7 @@
     }
 
     /* 11) hitstop ---------------------------------------------------------- */
-    if (!isDot && (out.applied.direct + out.applied.chip + out.applied.true) > 0) {
+    if (!isDot && !out.juggled && (out.applied.direct + out.applied.chip + out.applied.true) > 0) {
       m.hitstop = Math.max(m.hitstop, ctx.hitstop);
       m.shake = Math.max(m.shake, ctx.heavy ? 7 : blocked ? 2 : 3);
       trace('hitstop', true, 'ok', { hitstop: m.hitstop });
@@ -1065,6 +1141,9 @@
 
     /* 12) events ----------------------------------------------------------- */
     out.accepted = true;
+    if(blocked && attacker && target.id==='Fe') target.element.stacks=clamp(target.element.stacks+1,0,3);
+    if(out.applied.direct>0 && attacker && !blocked) elementOnHit(m,target,attacker,pack);
+    if(takenAmount>0) target.element.unhurt=0;
     pushEvents(m, target, attacker, pack, out, 'hit');
     trace('events', true, 'queued', {
       numbers: m.numbers.length, fx: m.fx.length, log: m.log.length
@@ -1096,7 +1175,8 @@
           life: 20 + (i % 7), max: 27, color: '#e9c779'
         });
       }
-      if (ctx.onHit) applyOnHit(m, target, attacker, ctx.onHit);
+      for(const effect of new Set([ctx.onHit,...ctx.effects].filter(Boolean))) applyOnHit(m,target,attacker,effect);
+      if(ctx.oxidation)applyOnHit(m,target,attacker,'oxidation');
     }
     if (out.applied.chip > 0) {
       m.numbers.push({
@@ -1141,15 +1221,16 @@
       x, y: GROUND - d.h, w: d.w, h: d.h,
       vx: 0, vy: 0, kb: 0, face, onGround: true,
       max: d.max, stable: d.max, speed: d.speed, jump: d.jump,
-      meter: 0, guardMeter: GUARD_MAX, guardBroken: 0, guardAcc: 0,
+      meter: 35, guardMeter: GUARD_MAX, guardBroken: 0, guardAcc: 0,
       state: 'idle', stateT: 0,
       action: null, actionPrev: null, canCancelUntil: -1, selfPaidFor: null,
       hitstun: 0, blockstun: 0, hitstop: 0, inv: 0, flash: 0,
       juggle: 0, combo: 0, comboT: 0,
-      buffs: { diamond: 0, graphite: 0, fe3: false, passive: 0, passiveShield: 0, armor: 0, sacrifice: 0 },
+      buffs: { diamond: 0, graphite: 0, fe3: false, passive: 0, passiveShield: 0, armor: 0, armorHits:0, sacrifice: 0 },
+      element:{charge:0,stacks:0,unhurt:0}, capturedBy:null, throwTarget:null,
       noBurn: !!d.noBurn,
       statuses: [],
-      cd: { l: 0, s1: 0, s2: 0, ult: 0 },
+      cd: { l: 0, s1: 0, s2: 0, ult: 0,cr:0,air:0,dash:0,launch:0,throw:0 },
       reagents: { water: 2, silver: 1, acid: 2, redox: 4 },
       isAI, aiMemory: { think: 20, guardTime: 0, move: 0, lastDir: 0, taps: [], want: null, cached: null },
       lastHitFrame: -9999, hitThisAction: false,
@@ -1175,13 +1256,13 @@
     opts = opts || {};
     const pid = opts.p || 'H';
     const eid = opts.e || 'Fe';
-    const stage = opts.stage || 'lab';
-    const mode = opts.mode || 'normal';        // easy | normal | hard | training | pvp
-    const best = opts.roundsToWin || ROUNDS_TO_WIN;
+    const stage = STAGES[opts.stage] ? opts.stage : 'lab';
+    const mode = AI_LEVELS[opts.mode] ? opts.mode : 'normal';
+    const best = Number.isInteger(opts.roundsToWin) ? clamp(opts.roundsToWin,1,9) : ROUNDS_TO_WIN;
     const m = {
       p: makeFighter(pid, 250, 1, false),
       e: makeFighter(eid, 950, -1, mode !== 'pvp'),
-      stage, mode, ground: GROUND, stageW: STAGE_W,
+      stage, mode, aiLevel:AI_LEVELS[opts.aiLevel]?opts.aiLevel:mode, ground: GROUND, stageW: STAGE_W,
       frame: 0, round: 1, timer: ROUND_SECONDS * FPS,
       best, roundsToWin: best,
       hitstop: 0, shake: 0, over: false, paused: false,
@@ -1191,7 +1272,7 @@
       water: 0, waterT: 0,
       dashes: [],
       prevIn: { p: emptyInput(), e: emptyInput() },
-      seed: opts.seed || 481927,
+      seed: opts.seed == null ? 481927 : opts.seed,
       rng: null, zapT: 0, callout: 0, calloutText: '',
       comboOwner: null, maxCombo: 0,
       lastBlockReason: ''
@@ -1211,21 +1292,81 @@
 
   /* ══════════════════════════ 小工具 ══════════════════════════ */
   function logLine(m, s) { if (!s) return; m.log.unshift(s); if (m.log.length > 80) m.log.length = 80; }
-  function addStatus(f, type, dur, pow) {
-    const z = f.statuses.find((s) => s.type === type);
+  function addStatus(f, type, dur, pow, owner) {
+    const z = f.statuses.find((s) => s.type === type && s.owner===owner);
     if (z) { z.dur = Math.max(z.dur, dur); z.pow = Math.max(z.pow, pow || 1); }
-    else f.statuses.push({ type, dur, pow: pow || 1, t: 0 });
+    else f.statuses.push({ type, dur, pow: pow || 1, t: 0, owner });
   }
   function hasStatus(f, t) { return f.statuses.some((s) => s.type === t && s.dur > 0); }
   /* 银 / 碘的「标记」：可叠加到 5 层，是终式增伤的唯一来源 */
-  function addMark(f, n) {
-    const z = f.statuses.find((s) => s.type === 'mark');
+  function addMark(f, n, owner) {
+    const z = f.statuses.find((s) => s.type === 'mark' && s.owner===owner);
     const add = n || 1;
     if (z) { z.dur = 300; z.pow = Math.min(5, z.pow + add); return z.pow; }
-    f.statuses.push({ type: 'mark', dur: 300, pow: Math.min(5, add), t: 0 });
+    f.statuses.push({ type: 'mark', dur: 300, pow: Math.min(5, add), t: 0,owner });
     return Math.min(5, add);
   }
-  function markCount(f) { const z = f.statuses.find((s) => s.type === 'mark' && s.dur > 0); return z ? z.pow : 0; }
+  function markCount(f,owner) { return f.statuses.filter(s=>s.type==='mark'&&s.dur>0&&(!owner||s.owner===owner)).reduce((n,s)=>n+s.pow,0); }
+  function statusPower(f,type,owner){return f.statuses.filter(s=>s.type===type&&s.dur>0&&(!owner||s.owner===owner)).reduce((n,s)=>n+s.pow,0);}
+  function removeStatus(f,type,owner){f.statuses=f.statuses.filter(s=>s.type!==type || (owner && s.owner!==owner));}
+  function waterAvailable(m,f){return m.stage==='electro'||hasZone(m,'water',hurtbox(f));}
+
+  function elementRatio(m,target,attacker,pack){
+    if(!attacker)return R1;
+    const key=pack.meta.moveKey, id=attacker.id, e=attacker.element;
+    let bonus=0;
+    if(id==='H' && ['s2','ult'].includes(key) && e.charge>=60)bonus+=20;
+    if(id==='C' && key==='ult' && (attacker.buffs.diamond||attacker.buffs.graphite))bonus+=20;
+    if(['Fe','Si'].includes(id) && key==='ult')bonus+=e.stacks*8;
+    if(id==='Na' && key==='s2' && statusPower(target,'sodium',attacker))bonus+=20;
+    if(id==='K' && key==='s2' && statusPower(target,'potassium',attacker))bonus+=30;
+    if(id==='Cl' && key==='s2' && hasStatus(target,'corrosion'))bonus+=20;
+    if(id==='S' && key==='ult' && hasStatus(target,'precip'))bonus+=20;
+    if(id==='P' && key==='ult')bonus+=Math.min(3,statusPower(target,'burn'))*10;
+    if(id==='N' && key==='ult')bonus+=Math.min(3,statusPower(target,'freeze'))*12;
+    if(pack.meta.tags.includes('charged') && hasStatus(target,'conductive'))bonus+=25;
+    return R(100+bonus,100);
+  }
+  function elementOnHit(m,target,attacker,pack){
+    const id=attacker.id,key=pack.meta.moveKey;
+    if(id==='H' && ['s2','ult'].includes(key) && attacker.element.charge>=60)attacker.element.charge=0;
+    if(id==='Si' && key!=='ult')attacker.element.stacks=clamp(attacker.element.stacks+1,0,3);
+    if(key==='ult'){
+      if(['Si','Fe'].includes(id))attacker.element.stacks=0;
+      if(id==='C'){attacker.buffs.diamond=0;attacker.buffs.graphite=0;}
+      if(['Ag','I'].includes(id))removeStatus(target,'mark',attacker);
+      if(id==='N')removeStatus(target,'freeze');
+      if(id==='P')removeStatus(target,'burn');
+      if(id==='S')removeStatus(target,'precip');
+    }
+    if(['Na','K'].includes(id) && key==='s2')removeStatus(target,id==='Na'?'sodium':'potassium',attacker);
+    if(id==='Cl' && key==='s2')removeStatus(target,'corrosion');
+    if(pack.meta.tags.includes('charged'))removeStatus(target,'conductive');
+    if(pack.ctx.flame)removeStatus(target,'freeze');
+    if(pack.ctx.markScale && markCount(target,attacker)===0 && ['Ag','I'].includes(id)){
+      m.numbers.push({x:target.x+target.w/2,y:target.y,text:'显色释放',life:35,color:'#d3b4ef',minor:true});
+    }
+  }
+  function elementTick(m,f){
+    const e=f.element;
+    e.unhurt++;
+    if(f.id==='H')e.charge=clamp(e.charge+(Math.abs(f.vx)>2&&f.hitstun<=0? .7:-.18),0,100);
+    if(f.id==='O' && m.zones.some(z=>z.owner===f&&z.kind==='oxygen'&&rectsOverlap(z,hurtbox(f))))f.meter=clamp(f.meter+.16,0,100);
+    if(f.id==='Al' && e.unhurt>=240 && !hasStatus(f,'corrosion') && !f.buffs.passiveShield){f.buffs.passive=300;f.buffs.passiveShield=1;e.unhurt=0;}
+    if(waterAvailable(m,f)){removeStatus(f,'burn');}
+    if(f.buffs.sacrifice>0 && f.buffs.armor<=0)f.buffs.sacrifice=0;
+  }
+  function traitView(f){
+    const bits=[];
+    if(f.id==='H')bits.push('动量 '+Math.floor(f.element.charge)+'/100');
+    if(['Fe','Si'].includes(f.id))bits.push((f.id==='Fe'?'铁壁 ':'载流子 ')+f.element.stacks+'/3');
+    if(f.buffs.sacrifice>0)bits.push('镀层 '+Math.ceil(f.buffs.sacrifice));
+    if(f.buffs.armorHits>0 && f.buffs.armor>0)bits.push('重甲 '+f.buffs.armorHits);
+    if(f.buffs.diamond>0)bits.push('金刚石');
+    if(f.buffs.graphite>0)bits.push('滑移');
+    if(['Na','K','Cl','Fe','Ag'].includes(f.id))bits.push('试剂 '+Object.entries(f.reagents).filter(([k])=>Object.values(FIGHTERS[f.id].moves).some(v=>v.reagent===k)||(['Na','K'].includes(f.id)&&k==='water')).map(([k,v])=>({water:'水',silver:'银',acid:'酸',redox:'氧还原'}[k])+v).join(' / '));
+    return {name:TRAITS[f.id].name,detail:bits.join(' · ')||TRAITS[f.id].counter};
+  }
   function rectsOverlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
 
   function hurtbox(f) {
@@ -1261,6 +1402,7 @@
     m.roundOver = false; m.roundWinner = null; m.lastRound = null;
     m.frame = 0; m.comboOwner = null; m.maxCombo = 0; m.zapT = 0;
     m.callout = 0; m.calloutText = '';
+    m.prevIn={p:emptyInput(),e:emptyInput()};
     m.round = keep.round;
     if (m.mode !== 'training') m.intro = 70;
   }
@@ -1272,7 +1414,7 @@
   }
 
   function finishRound(m, winner, reason) {
-    if (m.roundOver) return;
+    if (m.roundOver || m.over) return;
     m.roundOver = true;
     m.roundWinner = winner;
     m.endReason = reason;
@@ -1324,6 +1466,7 @@
 
   function moveAllowed(m, f, key, move) {
     if (!move) return 'no';
+    if(m.over || m.paused || m.intro>0 || f.stable<=0 || f.ko)return 'inactive';
     if (key === 'air' && f.onGround) return 'no';
     if ((key === 'cr' || key === 'launch') && !f.onGround) return 'no';
     if (f.cd[key] > 0) return 'cooldown';
@@ -1332,11 +1475,20 @@
     if (cost && f.meter < cost) return 'meter';
     if (move.reagent && f.reagents[move.reagent] <= 0) return 'reagent';
     if (move.noHot && m.stage === 'hot') return 'stage';
-    if (move.require === 'water' && !(m.stage === 'lab' && m.water > 0)) return 'water';
+    if (move.require === 'water' && !waterAvailable(m,f) && f.reagents.water<=0) return 'water';
     return '';
   }
 
+  function cancelAllowed(m,f,key){
+    if(f.hitstun>0||f.blockstun>0||f.state==='knockdown'||f.capturedBy)return false;
+    if(!f.action)return true;
+    if(m.frame>f.canCancelUntil || !f.action.confirmed)return false;
+    const target=key==='l'?'l'+(f.lightChain+1):key;
+    return f.action.move.cancelInto.includes(target);
+  }
+
   function startAction(m, f, key) {
+    if(!cancelAllowed(m,f,key))return false;
     const picked = pickMove(f, key);
     if (!picked) return false;
     const move = picked.move;
@@ -1348,37 +1500,51 @@
     const cost = moveCost(m, move);
     if (cost) f.meter = clamp(f.meter - cost, 0, METER_MAX);
     if (move.reagent) f.reagents[move.reagent] -= 1;
+    if(move.require==='water' && !waterAvailable(m,f)){
+      f.reagents.water--; logLine(m,f.name+'消耗一份随身水样引发水反应');
+    }
     if (key !== 'l') {
       const mods = stageMods(m);
-      const rec = mods.recover || R1;
-      const rate = (STAGES[m.stage].rate || 1) * (rec.n / rec.d);
+      const rate = STAGES[m.stage].rate || 1;
       const base = move.startup + move.active + move.recovery;
       f.cd[key] = Math.round(base * (key === 'ult' ? 3 : 1.35) * rate);
     }
     f.action = {
       key, name: move.name, move,
       age: 0, phase: 'startup',
-      frames: { startup: move.startup, active: move.active, recovery: move.recovery },
+      frames: { startup: move.startup, active: move.active, recovery: rapply(move.recovery,stageMods(m).recover) },
       hasHit: false, spawned: false,
-      chainUsed: false
+      chainUsed: false, confirmed:false,activated:false
     };
     f.state = 'attack';
     f.stateT = 0;
     f.hitThisAction = false;
+    f.canCancelUntil=-1; f.blockHeld=false;
     f.selfPaidFor = null;
     if (move.dash) { f.vx = f.face * move.dash.vx; f.dashT = move.dash.frames; }
-    if (move.inv) f.inv = Math.max(f.inv, move.inv[1]);
+    if (move.inv && move.inv[0]===0) f.inv = Math.max(f.inv, move.inv[1]);
+    if (move.log) logLine(m, move.log);
+    if (key === 'l') { f.lightChain = picked.idx + 1; f.lightT = 22; }
+    else { f.lightChain = 0; f.lightT = 0; }
+    return true;
+  }
+  function activateMove(m,f,move){
     if (move.buff) {
       if (move.buff.diamond) { f.buffs.diamond = move.buff.diamond; f.buffs.graphite = 0; }
       if (move.buff.graphite) { f.buffs.graphite = move.buff.graphite; f.buffs.diamond = 0; }
       if (move.buff.passive) { f.buffs.passive = move.buff.passive; f.buffs.passiveShield = move.buff.passiveShield || 1; }
       if (move.buff.armor) f.buffs.armor = move.buff.armor;
-      if (move.buff.sacrifice) f.buffs.sacrifice = (f.buffs.sacrifice || 0) + move.buff.sacrifice;
+      if (move.buff.sacrifice) {f.buffs.sacrifice = move.buff.sacrifice;removeStatus(f,'corrosion');}
+      if (move.buff.armorHits) f.buffs.armorHits=move.buff.armorHits;
     }
-    if (move.log) logLine(m, move.log);
-    if (key === 'l') { f.lightChain = picked.idx + 1; f.lightT = 22; }
-    else { f.lightChain = 0; f.lightT = 0; }
-    return true;
+  }
+
+  function moveSpec(m,f,move,key,extra){
+    return Object.assign({moveKey:key,source:'move',height:move.guard,tags:moveTags(m,f,move,key),
+      hitstun:move.hitstun,blockstun:move.blockstun,hitstop:move.hitstop,kb:move.kb,meterGain:move.meterGain,
+      onHit:move.onHit,effects:move.effects,drain:f.id==='Hg'&&key==='ult'?(METALS.has(f.opp.id)?.65:.25):move.drain,
+      markScale:move.markScale,noKb:move.noKb,chemical:move.chemical||!!move.onHit,corrosive:move.corrosive,
+      flame:move.flame,oxidation:move.oxidation,heavy:move.hitstop>=6},extra);
   }
 
   function spawnFromMove(m, f, move) {
@@ -1390,15 +1556,15 @@
       m.projectiles.push({
         owner: f, kind: sp.proj,
         x: f.x + f.w / 2 + f.face * 42, y: f.y + 52,
-        vx: f.face * sp.spd, life: 150, r: sp.r || 10, dmg: sp.dmg || 0,
-        opt: sp.opt || {}, chain: !!sp.chain, hitSet: new Set()
+        vx: f.face * sp.spd, life: 150, r: sp.r || 10, dmg: scaleDamage(sp.dmg || 0),
+        spec:moveSpec(m,f,move,f.action.key,{...sp.opt}), hitSet: new Set()
       });
       return;
     }
     /* zone */
     let zx;
     let zy;
-    const dur = Math.round((sp.dur || 120) * (STAGES[m.stage].rate || 1) * (mods.zone.n / mods.zone.d));
+    const dur = Math.round((sp.dur || 120) * (GAS_ZONES[sp.kind] ? mods.zone.n/mods.zone.d : 1));
     const zw = sp.w || 160;
     if (sp.atTarget) {
       zx = clamp(foe.x + foe.w / 2 - zw / 2, WALL, STAGE_W - WALL - zw);
@@ -1412,9 +1578,10 @@
     m.zones.push({
       owner: f, kind: sp.kind, x: zx, y: zy, w: zw, h: sp.h || 160,
       dur, max: dur, t: 0, dmg: sp.dmg || 0, continuous: !!sp.continuous,
-      opt: sp.opt || {}, onEnter: sp.onEnter || null, struck: false, tick: 0
+      spec:moveSpec(m,f,move,f.action.key,{...sp.opt}), opt: sp.opt || {}, onEnter: sp.onEnter || null, struck: false, tick: 0,
+      entered:false
     });
-    if (mods.zone && mods.zone.n !== mods.zone.d) {
+    if (GAS_ZONES[sp.kind] && mods.zone.n !== mods.zone.d) {
       logLine(m, '密闭反应舱：气体滞留，' + (sp.kind || '区域') + ' 持续 +25%');
     }
   }
@@ -1440,11 +1607,13 @@
       kb: opt.kb,
       meterGain: opt.meterGain,
       onHit: opt.onHit,
+      effects: opt.effects,
       drain: opt.drain,
       markScale: opt.markScale,
       noKb: opt.noKb,
       zone: opt.zone,
       chemical: opt.chemical,
+      corrosive: opt.corrosive,
       oxidation: opt.oxidation,
       flame: opt.flame,
       heavy: opt.heavy,
@@ -1467,13 +1636,14 @@
   }
 
   function applyOnHit(m, target, attacker, kind) {
-    if (kind === 'burn' && !target.noBurn) addStatus(target, 'oxidation', 180, 1);
+    if(kind==='burn' && !target.noBurn){removeStatus(target,'freeze');const n=Math.min(3,statusPower(target,'burn')+1);addStatus(target,'burn',attacker?.id==='P'?240:180,n,attacker);}
     if (kind === 'precip') addStatus(target, 'precip', 150, 1);
     if (kind === 'poison') addStatus(target, 'poison', 160, 0.7);
     if (kind === 'corrosion') addStatus(target, 'corrosion', 150, 0.8);
     if (kind === 'blind') addStatus(target, 'blind', 150, 1);
-    if (kind === 'freeze') addStatus(target, 'freeze', 150, 1);
-    if (kind === 'mark') addMark(target, 1);
+    if (kind === 'freeze') {removeStatus(target,'burn');const n=Math.min(3,statusPower(target,'freeze')+1);addStatus(target,'freeze',150,n,attacker);}
+    if (kind === 'mark') addMark(target, 1,attacker);
+    if(['sodium','potassium','conductive','oxidation'].includes(kind))addStatus(target,kind,240,1,attacker);
   }
 
   /* ══════════════════════════ 水槽（lab 场景规则） ══════════════════════════ */
@@ -1485,9 +1655,11 @@
     if (m.water > 0) return;
     if (!(a.key === 'l' || a.key === 'cr' || a.key === 'dash')) return;
     if (a.phase !== 'active') return;
+    const sink={x:STAGE_W/2-58,y:m.ground-118,w:116,h:96};
+    if(!a.move.hitbox || !rectsOverlap(hitboxWorld(f,a.move.hitbox),sink))return;
     const zw = 180;
     const zh = 90;
-    const zx = clamp(f.x + f.w / 2 + f.face * 40 - zw / 2, WALL, STAGE_W - WALL - zw);
+    const zx = STAGE_W/2-zw/2;
     m.water = WATER_SINK_DUR;
     m.waterT = 0;
     m.zones.push({
@@ -1512,6 +1684,8 @@
     if (a.age <= fr.startup) a.phase = 'startup';
     else if (a.age <= fr.startup + fr.active) a.phase = 'active';
     else a.phase = 'recovery';
+    if(!a.activated && a.age>fr.startup){a.activated=true;activateMove(m,f,a.move);}
+    if(a.move.inv && a.age>=a.move.inv[0] && a.age<a.move.inv[1])f.inv=Math.max(f.inv,1);
 
     /* 位移 */
     if (a.move.dash && f.dashT > 0) { f.dashT -= 1; f.vx = f.face * a.move.dash.vx; }
@@ -1531,47 +1705,41 @@
     /* 场景：lab 水槽 */
     maybeBreakSink(m, f, a);
 
-    /* 判定：每次出招只结算一次（hasHit 锁） */
-    if (a.phase === 'active' && a.move.hitbox && !a.hasHit) {
-      const hb = hitboxWorld(f, a.move.hitbox);
-      const foe = f.opp;
-      if (rectsOverlap(hb, hurtbox(foe))) {
-        a.hasHit = true;
-        const move = a.move;
-        const pack = buildPack(m, foe, f, {
-          direct: scaleDamage(move.dmg),
-          height: move.guard,
-          moveKey: a.key,
-          source: 'move',
-          tags: moveTags(m, f, move, a.key),
-          hitstun: move.hitstun,
-          blockstun: move.blockstun,
-          hitstop: move.hitstop,
-          kb: move.kb,
-          meterGain: move.meterGain,
-          onHit: move.onHit,
-          drain: move.drain,
-          markScale: move.markScale,
-          noKb: move.noKb,
-          chemical: !!move.onHit,
-          heavy: (move.hitstop || 0) >= 6
-        });
-        const res = resolveHit(m, foe, f, pack);
-        if (res.accepted && move.cancelInto.length) f.canCancelUntil = m.frame + 12;
-      }
-    }
-
     if (a.age >= fr.startup + fr.active + fr.recovery) {
       f.action = null;
       f.state = f.onGround ? 'idle' : 'jump';
       f.stateT = 0;
       f.dashT = 0;
+      f.canCancelUntil=-1;
     }
   }
 
+  /* 双方先推进，再采集双方判定，最后结算；同帧有效攻击可以相打。 */
+  function collectMelee(m,f,queue){
+    const a=f.action;
+    if(a && a.key==='throw' && a.phase==='active' && !a.hasHit && f.throwTarget){
+      a.hasHit=true;
+      const foe=f.throwTarget;
+      queue.push({f,foe,a,pack:buildPack(m,foe,f,moveSpec(m,f,a.move,'throw',{direct:scaleDamage(a.move.dmg),source:'throw'}))});
+      return;
+    }
+    if(a && a.phase==='active' && a.move.hitbox && !a.hasHit && f.stable>0 && !f.capturedBy){
+      const hb = hitboxWorld(f, a.move.hitbox);
+      const foe = f.opp;
+      if (rectsOverlap(hb, hurtbox(foe))) {
+        a.hasHit = true;
+        const move = a.move;
+        const pack=buildPack(m,foe,f,moveSpec(m,f,move,a.key,{direct:scaleDamage(move.dmg)}));
+        queue.push({f,foe,a,pack});
+      }
+    }
+
+  }
+
   function updateFighter(m, f, other) {
+    if(f.capturedBy && (f.capturedBy.action?.key!=='throw'||f.capturedBy.stable<=0)){f.capturedBy.throwTarget=null;f.capturedBy=null;}
     /* 计时器 */
-    for (const k of ['l', 's1', 's2', 'ult']) f.cd[k] = Math.max(0, f.cd[k] - 1);
+    for (const k of Object.keys(f.cd)) f.cd[k] = Math.max(0, f.cd[k] - 1);
     f.inv = Math.max(0, f.inv - 1);
     f.flash = Math.max(0, f.flash - 1);
     f.hitstop = Math.max(0, f.hitstop - 1);
@@ -1591,7 +1759,7 @@
       f.guardBroken -= 1;
       if (f.guardBroken === 0) { f.guardMeter = GUARD_MAX; logLine(m, '防御值恢复：破防窗口结束'); }
     } else {
-      f.guardMeter = clamp(f.guardMeter + GUARD_REGEN, 0, GUARD_MAX);
+      f.guardMeter = clamp(f.guardMeter + GUARD_REGEN*(f.id==='Ca'&&f.onGround&&Math.abs(f.vx)<.5?1.8:1), 0, GUARD_MAX);
     }
 
     /* 气槽自然回复 */
@@ -1605,15 +1773,17 @@
     for (const s of f.statuses) {
       s.dur -= 1;
       s.t += 1;
-      if ((s.type === 'corrosion' || s.type === 'poison') && s.t >= 30) {
+      if (['corrosion','poison','burn'].includes(s.type) && s.t >= 30) {
         s.t = 0;
         const tick = Math.max(1, Math.round((s.pow * 5) / 2));
-        damage(m, f, null, tick, { chemical: true, dot: true, source: 'status' });
+        damage(m, f, s.owner||null, tick, { chemical: true, dot: true, source: 'status',meterGain:0 });
       }
     }
     f.statuses = f.statuses.filter((s) => s.dur > 0);
+    elementTick(m,f);
 
     if (f.ko) return;
+    if(f.capturedBy){f.vx=0;f.vy=0;f.kb=0;return;}
 
     /* 物理 */
     const slow = (hasStatus(f, 'precip') ? 0.55 : 1) * (hasStatus(f, 'freeze') ? 0.62 : 1);
@@ -1623,6 +1793,8 @@
       const speed = f.speed * slow * coldMul * gmul;
       const dir = f.inputHeld ? (f.inputDir || 0) : 0;
       const target = f.blockHeld || f.crouch ? 0 : dir * speed;
+      if(!f.action && f.dashT>0){f.dashT--; f.vx=f.lastTapDir*14;}
+      else
       f.vx += (target - f.vx) * 0.4;
     } else {
       f.vx *= 0.87;
@@ -1691,16 +1863,9 @@
       const box = { x: p.x - p.r, y: p.y - p.r, w: p.r * 2, h: p.r * 2 };
       if (!p.hitSet.has(foe) && rectsOverlap(box, hurtbox(foe))) {
         p.hitSet.add(foe);
-        const tags = moveTags(m, p.owner, { spawn: { type: 'proj', proj: p.kind } }, 's2');
-        const dealt = damage(m, foe, p.owner, p.dmg, Object.assign({
-          guard: 'mid', hitstun: 16, blockstun: 10, hitstop: 4,
-          kb: { x: 3 }, meterGain: 8, source: 'proj', tags
-        }, p.opt));
-        if (dealt > 0) {
-          if (p.opt.oxidation) addStatus(foe, 'oxidation', 180, 1);
-          if (p.chain) p.life = Math.max(p.life, 20);   // 导电：还能再传导一次
-          else p.life = 0;
-        }
+        const pack=buildPack(m,foe,p.owner,{...p.spec,direct:p.dmg,source:'projectile'});
+        const res=resolveHit(m,foe,p.owner,pack);
+        p.life=0;
       }
     }
     m.projectiles = m.projectiles.filter((p) => p.life > 0 && p.x > -80 && p.x < STAGE_W + 80);
@@ -1710,26 +1875,31 @@
     for (const z of m.zones) {
       z.dur -= 1;
       z.t += 1;
-      if (!(z.dmg > 0)) continue;          // 水区等纯功能区域不结算伤害
       const foe = z.owner.opp;
       const inside = rectsOverlap(hurtbox(foe), z);
-      if (!inside || foe.inv > 0) continue;
+      if(!inside){z.entered=false;continue;}
+      if(foe.inv>0 || z.dur<=0)continue;
+      const effects=[...new Set([z.onEnter,...(z.spec?.effects||[])].filter(Boolean))];
+      if(!(z.dmg>0)){
+        // 零伤害陷阱也必须结算；状态受无敌和保护膜约束，每 30 帧刷新一次。
+        if(effects.length && (!z.entered || z.t>=30)){
+          z.entered=true;z.t=0;
+          if(foe.buffs.passiveShield>0){foe.buffs.passiveShield=0;foe.buffs.passive=0;}
+          else effects.forEach(e=>applyOnHit(m,foe,z.owner,e));
+        }
+        continue;
+      }
       if (z.continuous) {
         if (z.t >= 18) {
           z.t = 0;
-          damage(m, foe, z.owner, z.dmg, Object.assign({
-            guard: 'mid', hitstun: 0, blockstun: 6, hitstop: 2,
-            kb: { x: 0 }, dot: true, meterGain: 3, source: 'zone', zone: true
-          }, z.opt));
-          if (z.onEnter) applyOnHit(m, foe, z.owner, z.onEnter);
+          const pack=buildPack(m,foe,z.owner,{...z.spec,dot:z.dmg,source:'dot',zone:!!GAS_ZONES[z.kind],meterGain:0});
+          const res=resolveHit(m,foe,z.owner,pack);
+          if(res.applied.dot>0)effects.forEach(e=>applyOnHit(m,foe,z.owner,e));
         }
       } else if (!z.struck) {
         z.struck = true;
-        damage(m, foe, z.owner, z.dmg, Object.assign({
-          guard: 'mid', hitstun: 18, blockstun: 12, hitstop: 5,
-          kb: { x: 4 }, meterGain: 8, source: 'zone', zone: true
-        }, z.opt));
-        if (z.onEnter) applyOnHit(m, foe, z.owner, z.onEnter);
+        const pack=buildPack(m,foe,z.owner,{...z.spec,direct:scaleDamage(z.dmg),source:'zone',zone:!!GAS_ZONES[z.kind],effects});
+        resolveHit(m,foe,z.owner,pack);
       }
     }
     m.zones = m.zones.filter((z) => z.dur > 0);
@@ -1737,102 +1907,71 @@
 
   /* ══════════════════════════ 输入应用 ══════════════════════════ */
   function applyInput(m, f, inp) {
-    const prev = m.prevIn[f === m.p ? 'p' : 'e'] || emptyInput();
-    f.inputHeld = true;
-    const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-    f.inputDir = dir;
-    /* 朝向：始终面向对手（出招中锁定朝向，避免判定翻转） */
-    const wantFace = sign(f.opp.x - f.x);
-    if (wantFace !== 0 && !f.action) f.face = wantFace;
-
-    f.crouch = !!inp.down && f.onGround && !f.action;
-    f.blockHeld = !!inp.block && f.onGround && f.hitstun <= 0 && f.blockstun <= 0 && !f.action;
-    if (f.blockHeld && !prev.block) f.justGuarded = 3;      // 起防后 3 帧内命中 → 完美防御
-
-    /* 跳跃 */
-    if (inp.up && !prev.up && f.onGround && !f.action && f.hitstun <= 0 && f.blockstun <= 0) {
-      f.vy = -f.jump;
-      f.onGround = false;
-      f.state = 'jump';
-      if (dir !== 0) f.vx = dir * f.speed * 0.9;
-    }
-
-    /* 双击前冲 / 后撤 */
-    if (dir !== 0 && prev.inputDir !== dir) {
-      if (f.lastTapDir === dir && m.frame - f.lastTapFrame < 15) {
-        f.vx = dir * 14;
-        f.inv = Math.max(f.inv, 10);
-        f.dashT = 10;
-        m.dashes.push({
-          x: f.x + f.w / 2, y: f.y, face: f.face, dir,
-          life: 20, max: 20, side: f === m.p ? 'p' : 'e'
-        });
-        f.lastTapFrame = -99;
-      } else {
-        f.lastTapDir = dir;
-        f.lastTapFrame = m.frame;
+    const prev=m.prevIn[f===m.p?'p':'e'] || emptyInput();
+    const edge=key=>inp[key]&&!prev[key];
+    f.inputHeld=true;
+    f.inputDir=(inp.right?1:0)-(inp.left?1:0);
+    if(f.capturedBy){
+      if(edge('light')){
+        const a=f.capturedBy;
+        a.throwTarget=null;a.action=null;a.hitstun=12;a.state='hitstun';a.kb=-a.face*4;
+        f.capturedBy=null;f.inv=12;f.kb=-f.face*4;
+        logLine(m,'拆投成功：8 帧窗口内轻攻击');
+        m.numbers.push({x:f.x,y:f.y,text:'拆投',life:40,color:'#8fd6c2',minor:true});
       }
+      return;
     }
-
-    if (f.hitstun > 0 || f.blockstun > 0 || f.state === 'knockdown') return;
-
-    /* 取消窗口内允许出必杀 */
-    const canActNow = !f.action || (f.canCancelUntil >= 0 && m.frame <= f.canCancelUntil);
-
-    /* 投技：防御 + 轻攻击同按（近身），必须优先于普通轻击 */
-    const wantThrow = !!inp.throw || (inp.light && !prev.light && canActNow && inp.block && f.onGround);
-    if (wantThrow && canActNow && f.onGround) {
-      const td = Math.abs((f.opp.x + f.opp.w / 2) - (f.x + f.w / 2));
-      if (td < 70 && doThrow(m, f)) return;
+    if(f.hitstun>0||f.state==='knockdown'||f.stable<=0)return;
+    // 防御反击在防御硬直内单独判定，不能先被普通技能分支吞掉。
+    if(f.blockstun>0){
+      if(inp.block&&edge('s2')&&f.meter>=50&&!(f.cd.counter>0)){
+        f.meter-=50;f.blockstun=0;f.blockHeld=false;f.guardBroken=0;
+        f.action={key:'counter',name:'防御反击',move:mv({name:'防御反击',startup:4,active:3,recovery:22,dmg:12,
+          hitbox:{x:20,y:22,w:120,h:100},kb:{x:8,y:0},hitstun:22,meterGain:0}),
+          frames:{startup:4,active:3,recovery:22},age:0,phase:'startup',hasHit:false,spawned:false,activated:false,confirmed:false};
+        f.state='attack';f.inv=8;f.cd.counter=90;f.canCancelUntil=-1;
+        logLine(m,'防御反击：消耗 50 气，推开对手');
+        return;
+      }
+      f.blockHeld=!!inp.block&&f.onGround;f.crouch=!!inp.down&&f.onGround;return;
     }
-    /* 轻攻击：按环境自动分派（地面连段 / 下蹲低段 / 空中中段 / 冲刺突进） */
-    if (inp.light && !prev.light && canActNow) {
-      if (!f.onGround) startAction(m, f, 'air');
-      else if (f.crouch) startAction(m, f, 'cr');
-      else if ((f.dashT || 0) > 0) startAction(m, f, 'dash');
-      else startAction(m, f, 'l');
+    if(!f.action)f.face=sign((f.opp.x+f.opp.w/2)-(f.x+f.w/2));
+    f.crouch=!!inp.down&&f.onGround&&!f.action;
+    f.blockHeld=!!inp.block&&f.onGround&&!f.action&&f.guardBroken<=0;
+    if(f.blockHeld&&!prev.block)f.justGuarded=3;
+    if(edge('up')&&f.onGround&&!f.action&&!f.blockHeld){
+      f.vy=-f.jump;f.onGround=false;f.state='jump';
+      if(f.inputDir)f.vx=f.inputDir*f.speed*.9;
     }
-    /* 上挑：下 + 技能Ⅰ；其余情况仍是技能Ⅰ */
-    if (inp.s1 && !prev.s1 && canActNow) {
-      if (inp.down && f.onGround) startAction(m, f, 'launch');
-      else startAction(m, f, 's1');
+    if(f.inputDir && prev.inputDir!==f.inputDir && !f.action && f.onGround && !f.blockHeld){
+      if(f.lastTapDir===f.inputDir&&m.frame-f.lastTapFrame<15){
+        f.vx=f.inputDir*14;f.inv=Math.max(f.inv,8);f.dashT=8;f.lastTapFrame=-99;
+        m.dashes.push({x:f.x+f.w/2,y:f.y,face:f.face,dir:f.inputDir,life:20,max:20,side:f===m.p?'p':'e'});
+      }else{f.lastTapDir=f.inputDir;f.lastTapFrame=m.frame;}
     }
-    if (inp.s2 && !prev.s2 && canActNow) startAction(m, f, 's2');
-    if (inp.ult && !prev.ult && canActNow) startAction(m, f, 'ult');
-
-    /* guard cancel：防御中按必杀消耗 50 气 */
-    if (f.blockHeld && inp.s2 && !prev.s2 && f.meter >= METER_TABLE.guardCancel && !f.action) {
-      f.meter -= METER_TABLE.guardCancel;
-      f.blockHeld = false;
-      f.guardMeter = GUARD_MAX;
-      f.guardBroken = 0;
-      startAction(m, f, 's1');
-      m.numbers.push({
-        x: f.x + f.w / 2, y: f.y - 8,
-        text: 'GUARD COUNTER', life: 44, color: '#8fd6c2', minor: true
-      });
-    }
+    if((edge('throw')||(inp.block&&edge('light')))&&f.onGround){doThrow(m,f);return;}
+    if(f.blockHeld)return;
+    // 同一帧只接受一个动作；所有取消都检查本动作的真实命中和允许列表。
+    let key=null;
+    if(edge('ult'))key='ult';
+    else if(edge('s2'))key='s2';
+    else if(edge('s1'))key=inp.down&&f.onGround?'launch':'s1';
+    else if(edge('light'))key=!f.onGround?'air':f.crouch?'cr':f.dashT>0?'dash':'l';
+    if(key)startAction(m,f,key);
   }
 
-  function doThrow(m, f) {
-    const foe = f.opp;
-    const dist = Math.abs((foe.x + foe.w / 2) - (f.x + f.w / 2));
-    if (dist >= 70) return false;
-    if (foe.inv > 0) return false;
-    f.meter = clamp(f.meter - METER_TABLE.throwCost, 0, METER_MAX);
-    const pack = buildPack(m, foe, f, {
-      direct: 18, height: 'unblockable', moveKey: 'throw', source: 'throw',
-      tags: [], hitstun: 34, blockstun: 0, hitstop: 8,
-      kb: { x: 7, y: -5 }, meterGain: 0
-    });
-    const res = resolveHit(m, foe, f, pack);
-    if (res.total > 0) {
-      logLine(m, '投技命中：近身不可防御（受方 8 帧内按轻攻击可拆）');
-      m.numbers.push({
-        x: foe.x + foe.w / 2, y: foe.y - 12,
-        text: '投技', life: 50, color: '#e79a6a', minor: true
-      });
-    }
+  function doThrow(m,f){
+    const foe=f.opp;
+    const dist=Math.abs(foe.x+foe.w/2-f.x-f.w/2);
+    if(m.over||m.paused||m.intro>0||!f.onGround||!foe.onGround||f.action||f.hitstun>0||f.blockstun>0||
+      foe.hitstun>0||foe.blockstun>0||foe.inv>0||foe.capturedBy||f.capturedBy||dist>=70||f.cd.throw>0||f.meter<25)return false;
+    f.meter-=25;f.cd.throw=70;f.blockHeld=false;f.canCancelUntil=-1;
+    const move=mv({name:'近身投',startup:8,active:1,recovery:24,dmg:18,guard:'unblockable',
+      kb:{x:7,y:-5},hitstun:30,hitstop:8,meterGain:0});
+    f.action={key:'throw',name:move.name,move,frames:{startup:8,active:1,recovery:24},age:0,phase:'startup',
+      hasHit:false,spawned:true,activated:false,confirmed:false};
+    f.state='attack';f.throwTarget=foe;foe.capturedBy=f;foe.action=null;foe.blockHeld=false;foe.vx=0;
+    logLine(m,'近身投：受方 8 帧内按轻攻击可拆投');
     return true;
   }
 
@@ -1846,69 +1985,59 @@
   };
 
   function aiInput(m, f) {
-    const lvl = AI_LEVELS[m.mode] || AI_LEVELS.normal;
-    const inp = emptyInput();
-    if (m.mode === 'training' || m.mode === 'pvp') return inp;
-    const mem = f.aiMemory;
-    const foe = f.opp;
-    const dx = (foe.x + foe.w / 2) - (f.x + f.w / 2);
-    const dist = Math.abs(dx);
-    const dir = sign(dx);
-
-    /* 反应延迟：每隔 react 帧才重新决策 */
-    mem.think -= 1;
-    if (mem.think > 0) return mem.cached || inp;
-    mem.think = Math.max(1, Math.round(lvl.react * (0.8 + m.rng() * 0.4)));
-
-    /* 防御：对手在出招且距离近 */
-    if (foe.action && dist < 170 && m.rng() < lvl.guardChance) {
-      inp.block = true;
-      inp.down = m.rng() < 0.3;
-      mem.cached = inp;
-      return inp;
+    const lvl=AI_LEVELS[m.aiLevel||m.mode]||AI_LEVELS.normal, inp=emptyInput();
+    if(['training','pvp'].includes(m.mode)||m.over||m.paused||m.intro>0||m.hitstop>0)return inp;
+    const mem=f.aiMemory,foe=f.opp,dx=foe.x+foe.w/2-f.x-f.w/2,dist=Math.abs(dx),dir=sign(dx);
+    mem.think--;
+    if(mem.think>0){
+      // 方向和防御可持续，攻击只脉冲一帧，否则同一缓存动作永远没有下一次按下边沿。
+      return Object.assign({},mem.cached||inp,{light:false,s1:false,s2:false,ult:false,throw:false,up:false});
     }
-    /* 对手远距离大招 → 尝试跳或退 */
-    if (foe.action && dist > 200 && m.rng() < lvl.quality * 0.5) {
-      inp.right = dir > 0;
-      inp.left = dir < 0;
-      mem.cached = inp;
-      return inp;
+    mem.think=Math.max(1,Math.round(lvl.react*(.8+m.rng()*.4)*(hasStatus(f,'blind')?1.5:1)));
+    const done=()=>{mem.cached=inp;return inp;};
+    if(f.capturedBy){inp.light=m.rng()<lvl.quality;return done();}
+    if(f.blockstun>0){inp.block=true;inp.s2=f.meter>=50&&m.rng()<lvl.quality*.35;return done();}
+    if(f.hitstun>0)return done();
+    const projectile=m.projectiles.some(p=>p.owner!==f&&Math.abs(p.x-f.x)<190&&sign(p.vx)===-dir);
+    if((foe.action&&dist<180||projectile)&&m.rng()<lvl.guardChance){
+      inp.block=true;
+      inp.down=foe.action?.move.guard==='low'&&m.rng()<lvl.quality;
+      return done();
     }
-    /* 进攻：贴脸打连段 */
-    if (dist < 96 && m.rng() < lvl.quality) {
-      if (f.action === null && f.meter >= 50 && m.rng() < 0.35 * lvl.quality) inp.ult = true;
-      else if (f.action === null && m.rng() < 0.6) inp.light = true;
-      else if (f.cd.s2 <= 0 && m.rng() < 0.3) inp.s2 = true;
-      else if (f.cd.s1 <= 0 && m.rng() < 0.35) inp.s1 = true;
-      if (f.action && f.action.key === 'l' && f.action.phase !== 'startup' && m.rng() < lvl.quality) inp.light = true;
-      mem.cached = inp;
-      return inp;
+    if(foe.blockHeld&&dist<65&&f.meter>=25&&m.rng()<lvl.quality*.4){inp.throw=true;return done();}
+    const options=[];
+    for(const key of ['s1','s2','ult']){
+      const move=FIGHTERS[f.id].moves[key];
+      if(moveAllowed(m,f,key,move)||!cancelAllowed(m,f,key))continue;
+      let score=0;
+      if(move.hitbox){
+        if(dist>move.hitbox.x+move.hitbox.w+f.w/2-14 && !move.dash)continue;
+        score=move.dmg*.1+(key==='ult'?2:0);
+      }else if(move.spawn?.type==='proj'){
+        if(dist>520)continue;score=3+(dist>140?2:0);
+      }else if(move.spawn?.type==='zone'){
+        if(m.zones.some(z=>z.owner===f&&z.kind===move.spawn.kind&&z.dur>80))continue;
+        if(!move.spawn.atTarget && dist>move.spawn.w+60 && move.spawn.kind!=='oxygen')continue;
+        score=move.spawn.kind==='oxygen'?3:4;
+      }else if(move.buff){
+        if(Object.keys(move.buff).some(k=>f.buffs[k]>0)||dist<90)continue;
+        score=4;
+      }else continue;
+      if(key==='ult')score+=Math.min(3,markCount(foe,f))+f.element.stacks;
+      if(key==='s2'&&['Na','K'].includes(f.id)&&statusPower(foe,f.id==='Na'?'sodium':'potassium',f))score+=4;
+      if(f.id==='N'&&key==='ult'&&hasStatus(foe,'freeze'))score+=4;
+      if(f.id==='S'&&key==='ult'&&hasStatus(foe,'precip'))score+=3;
+      options.push({key,score:score+m.rng()*3});
     }
-    /* 中距离：逼近 / 用投射 */
-    if (dist > 96 && dist < 340) {
-      if (f.cd.s1 <= 0 && m.rng() < 0.28 * lvl.quality && !moveAllowed(m, f, 's1', FIGHTERS[f.id].moves.s1)) inp.s1 = true;
-      else if (f.cd.s2 <= 0 && m.rng() < 0.2 * lvl.quality && !moveAllowed(m, f, 's2', FIGHTERS[f.id].moves.s2)) inp.s2 = true;
-      else { inp.right = dir > 0; inp.left = dir < 0; }
-      mem.cached = inp;
-      return inp;
+    options.sort((a,b)=>b.score-a.score);
+    if(options.length&&m.rng()<lvl.quality*.7){inp[options[0].key]=true;return done();}
+    if(dist<100&&m.rng()<lvl.quality){
+      inp.light=true;inp.down=foe.blockHeld&&!foe.crouch&&m.rng()<lvl.quality;
+      return done();
     }
-    /* 远距离：靠近，偶尔跳 */
-    if (m.rng() < lvl.jumpChance && f.onGround) {
-      inp.up = true;
-      inp.right = dir > 0;
-      inp.left = dir < 0;
-      mem.cached = inp;
-      return inp;
-    }
-    inp.right = dir > 0;
-    inp.left = dir < 0;
-    /* 惩罚空振：对手收招且在自己射程内 */
-    if (foe.action && foe.action.phase === 'recovery' && dist < 140 && m.rng() < lvl.quality) {
-      inp.light = true;
-      inp.s1 = f.cd.s1 <= 0;
-    }
-    mem.cached = inp;
-    return inp;
+    if(dist>95){inp.right=dir>0;inp.left=dir<0;}
+    if(m.rng()<lvl.jumpChance&&f.onGround)inp.up=true;
+    return done();
   }
 
   /* ══════════════════════════ 主步进 ══════════════════════════ */
@@ -1945,13 +2074,24 @@
 
     /* 输入 */
     const inP = inputPlayer || emptyInput();
-    const inE = m.e.isAI ? aiInput(m, m.e) : (inputEnemy || emptyInput());
+    const inE = inputEnemy || (m.e.isAI ? aiInput(m, m.e) : emptyInput());
     if (m.p.ko === false) applyInput(m, m.p, inP);
     if (m.e.ko === false) applyInput(m, m.e, inE);
 
     /* 双方推进 */
     updateFighter(m, m.p, m.e);
     updateFighter(m, m.e, m.p);
+
+    const hits=[];
+    collectMelee(m,m.p,hits);collectMelee(m,m.e,hits);
+    for(const {f,foe,a,pack} of hits){
+      const res=resolveHit(m,foe,f,pack);
+      if(a.key==='throw'){foe.capturedBy=null;f.throwTarget=null;}
+      if(res.applied.direct>0 && !res.blocked && !res.juggled && f.action===a){
+        a.confirmed=true;
+        if(a.move.cancelInto.length)f.canCancelUntil=m.frame+12;
+      }
+    }
 
     /* 推挤分离 */
     const pb = pushbox(m.p);
@@ -2015,11 +2155,11 @@
   /* ══════════════════════════ 导出 ══════════════════════════ */
   const API = {
     FPS, GROUND, STAGE_W, WALL, GRAVITY, ROUND_SECONDS, ROUNDS_TO_WIN, METER_MAX, GUARD_MAX, JUGGLE_MAX,
-    FIGHTERS, STAGES, LIGHT_SETS, AI_LEVELS, COMBO_SCALE,
+    FIGHTERS, STAGES, LIGHT_SETS, AI_LEVELS, COMBO_SCALE,TRAITS,traitView,markCount,
     makeFighter, createMatch, emptyInput, step, resetRound, finishRound,
     damage, applyInput, aiInput, startAction, hurtbox, pushbox, hitboxWorld, activeHitboxes,
     rectsOverlap, addStatus, hasStatus, mulberry, clamp, roundRatio,
-    moveAllowed, pickMove,
+    moveAllowed, pickMove,cancelAllowed,waterAvailable,
     fighterIds: () => Object.keys(FIGHTERS),
     stageIds: () => Object.keys(STAGES),
     /* —— 战斗 2.0 新增（只增不减，老键全部保留） —— */

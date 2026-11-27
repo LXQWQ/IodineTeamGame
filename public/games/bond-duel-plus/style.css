@@ -27,3 +27,16 @@
 /* 招式表：支持 S+J / 空中J 这类多字符按键，避免折行 */
 .move-item { grid-template-columns: 56px minmax(0, 1fr) 50px; }
 .move-item kbd { white-space: nowrap; font-size: 10px; letter-spacing: 0; }
+
+/* 元素战斗 05：特性与真实资源 */
+.trait-profile{padding:16px 18px;margin:18px 0;border:1px solid #66765d66;border-left:3px solid var(--gold);background:#26302466;border-radius:8px;font-size:12px;line-height:1.8}
+.trait-profile b{font-weight:600}.trait-profile p{margin:6px 0 0;color:var(--muted)}
+.trait-hud{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:12px 18px;background:#20291fe6;border:1px solid #64705b55;border-radius:8px 8px 0 0;font-size:12px}
+.trait-hud>div{min-width:0}.trait-hud>div:nth-child(2){text-align:right}.trait-hud b{color:var(--gold)}.trait-hud small{display:block;color:#bac9b0;margin-top:5px;font-size:11px}.trait-hud p{margin:5px 0 0;color:var(--muted);line-height:1.6}
+.ctrl.unavailable{opacity:.6}.ctrl.unavailable small{color:#e7b398}
+.crouch{grid-column:3;grid-row:1}
+.pad{grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr}.jump{grid-column:2;grid-row:1}.left{grid-column:1;grid-row:2}.guard{grid-column:2;grid-row:2}.right.direction{grid-column:3;grid-row:2}
+.trait-hud .conditions{position:static;grid-column:1/-1;display:block;border-top:1px solid #64705b55;padding-top:6px;font-size:10px;color:var(--muted);text-align:left;overflow-wrap:anywhere}
+@media(max-width:660px){.trait-hud{gap:12px;padding:10px 12px;font-size:11px}.trait-hud p{font-size:10px;min-height:32px}.trait-hud small{font-size:9px}.trait-profile{padding:12px;font-size:11px}.move-item .cost{font-size:10px}}
+@media(orientation:landscape) and (max-height:560px){.trait-hud{padding:4px 12px;font-size:10px}.trait-hud p{display:none}.trait-hud small{display:inline;margin-left:8px;font-size:9px}#screen{height:calc(100dvh - 72px)}}
+@media(orientation:landscape) and (max-height:560px){.trait-hud .conditions{display:none}}
