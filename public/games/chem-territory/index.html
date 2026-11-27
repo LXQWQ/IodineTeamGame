@@ -371,7 +371,7 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
     <div class="intro">
       在六边形战场上用真实的化学势力争夺领地。<br>
       部署单位扩张疆域，相邻的敌对单位会自发<b>反应</b>，胜者吞并对方领地；
-      存活单位继续<b>同化</b>周围格子。占领敌方<b>首都</b>或掌控 52% 领地（元素 45%）即可获胜。
+      存活单位继续<b>同化</b>周围格子。占领敌方<b>首都</b>或掌控 <b>80%</b> 领地即可获胜。
     </div>
 
     <div class="field">
@@ -489,12 +489,15 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
     <div class="rules-body">
       <div class="rule-sec">
         <h3>目标</h3>
-        <p>占领敌方<b>首都</b>（棋盘对角的高亮格），或在任一回合结束时掌控 <b>52%</b> 以上的格子（元素争霸为 <b>45%</b>）。</p>
+        <p>占领敌方<b>首都</b>（棋盘对角的高亮格），或在任一回合结束时掌控 <b>80%</b> 以上的格子（121 格的 80% ≈ 97 格）。</p>
+        <p>80% 很难靠铺地铺到，多数对局要靠<b>斩首</b>或打满 30 回合比领地——真打起来是拉锯战。</p>
         <p>若打满 <b>30 回合</b>，领地更多的一方获胜。</p>
       </div>
       <div class="rule-sec">
         <h3>回合流程</h3>
-        <p><b>① 补给</b>：按领地自动获得资源。每个单位 1 资源维护费，领地超过 15 格后每多一格再加 0.4（越大的版图越难养）。</p>
+        <p><b>① 补给</b>：按领地自动获得资源。<b>光占格子只有一点产出</b>——王城 +8，驻了<b>资源兵</b>的领地 +3，<b>没驻资源兵的领地只 +1</b>。</p>
+        <p>也就是说：<b>占得多不等于赚得多</b>，你得往地里派资源兵才有钱。每个资源兵 cost 14、每方最多 4 个，还只占 1 点战力——派多了前线就没人了。</p>
+        <p>每个单位 1 资源维护费，领地超过 12 格后每多一格再加 0.5（越大的版图越难养）。资源上限 <b>120</b>，囤不出天价。</p>
         <p><b>② 补偿</b>：领土落后方按差距获得补给（最多 +20），被压制时仍有翻盘资金。</p>
         <p><b>③ 部署</b>：每回合最多部署 2 个（首回合双方各只能部署 1 个），只能放在自己的领地，或与自己领地相邻的中立格。</p>
         <p><b>④ 反应</b>：相邻的敌对单位交战，按战力从高到低结算，胜者吞并对方格子。<b>每个单位每回合只交战一次</b>。</p>
@@ -511,8 +514,9 @@ button{font-family:inherit;font-size:inherit;color:inherit;border:none;backgroun
         <p>所以：<b>高攻低防的兵能一刀劈开坦克，但也会被任何一支杂兵反杀；坦克打不死人，却能把整条线卡住。</b>僵持要靠夹击、支援、穿刺来破。</p>
       </div>
       <div class="rule-sec">
-        <h3>兵种与特性（每阵营 9 种）</h3>
+        <h3>兵种与特性（每阵营 10 种）</h3>
         <p><b>扩张</b>：部署时立刻同化 1 格相邻中立地。便宜、铺地快。</p>
+        <p><b>资源兵</b>：<b>它驻守的那一格领地恢复全额产出（+3，其余空地只有 +1）</b>。每方最多同时驻留 <b>4 个</b>。本身战力极弱，是纯粹的「经济投资」——占 2 个部署位、花 28 资源，换每回合 +8 的长期收益。</p>
         <p><b>缓冲</b>：削弱对方环境加成一半。守土型，别指望它杀人。</p>
         <p><b>先锋</b>：<b>离本王城越远攻击越高</b>（每格 +0.16）——推得越深越致命，但脱离本土也没有驻防加成。</p>
         <p><b>行军</b>：每回合自动朝敌方首都推进 1 格，不花部署次数。<b>只占落脚格、不再同化</b>——它是一支「会走路的占点兵」，铺得动但打不开局面。</p>
@@ -607,7 +611,7 @@ const MAX_DEPLOY = 2;
 const FIRST_TURN_DEPLOY = 1;   // 先手首回合只部署 1 个，抑制滚雪球
 const CAP_DEF = 2.8;           // 首都驻防加成：贴城守军总防 ~11.7~14.4，穿刺要从三面围住才打得穿
 const ENV_CAP = 1.5;           // 环境加成上限：低于任何一档战力，避免"便宜单位靠环境碾压"
-const WIN_RATIO = 0.52;        // 121 格的 52% ≈ 63 格；配合降速同化后实测可达成
+const WIN_RATIO = 0.80;        // 121 格的 80% ≈ 97 格：领地速胜极难，逼出真正的拉锯
 const TURN_LIMIT = 30;
 const SAVE_KEY = 'ct.save.v2';
 const SOUND_KEY = 'ct.sound';
@@ -627,6 +631,7 @@ const MODES = {
             {name:'酸方', color:'#f43f5e', light:'#fda4af', glyph:'酸',
              units:[
                 unit('H2CO3','碳酸','H₂CO₃',10,1,2.0,2.5,'expand','扩张','部署时同化 1 格中立地','🧪'),
+                unit('H2O','水','H₂O',14,1,1.2,1.6,'harvest','资源兵','驻守的领地恢复全额产出（+3，每方限 4 个）','💧'),
                 unit('HAc','醋酸','CH₃COOH',16,2,2.6,3.6,'buffer','缓冲','削弱对方环境加成一半','🧪'),
                 unit('HCl','盐酸','HCl',22,2,4.6,1.8,'vanguard','先锋','离本王城越远攻击越强','🧪'),
                 unit('H2SO3','亚硫酸','H₂SO₃',28,3,3.0,3.2,'march','行军','每回合自动向敌方推进 1 格','🧪'),
@@ -639,6 +644,7 @@ const MODES = {
             {name:'碱方', color:'#3b82f6', light:'#93c5fd', glyph:'碱',
              units:[
                 unit('Na2CO3','碳酸钠','Na₂CO₃',10,1,2.0,2.5,'expand','扩张','部署时同化 1 格中立地','⚪'),
+                unit('H2O','水','H₂O',14,1,1.2,1.6,'harvest','资源兵','驻守的领地恢复全额产出（+3，每方限 4 个）','💧'),
                 unit('NH3','氨水','NH₃·H₂O',16,2,2.6,3.6,'buffer','缓冲','削弱对方环境加成一半','💨'),
                 unit('NaOH','氢氧化钠','NaOH',22,2,4.6,1.8,'vanguard','先锋','离本王城越远攻击越强','⚪'),
                 unit('BaOH2','氢氧化钡','Ba(OH)₂',28,3,3.0,3.2,'march','行军','每回合自动向敌方推进 1 格','⚪'),
@@ -939,6 +945,19 @@ function homeCappedFor(pid, u){
     return ((u && (u.ability==='home' || u.abi==='home'))) && homeCountOf(pid) >= HOME_UNIT_CAP;
 }
 
+/* 资源兵计数：防止「把每格都塞满资源兵」把经济变成无脑滚雪球 */
+function harvestCountOf(pid){
+    let n = 0;
+    for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++){
+        const h = getHex(c,r);
+        if (h.unit && h.unit.player===pid && (h.unit.ability==='harvest' || h.unit.abi==='harvest')) n++;
+    }
+    return n;
+}
+function harvestCappedFor(pid, u){
+    return ((u && (u.ability==='harvest' || u.abi==='harvest'))) && harvestCountOf(pid) >= HARVEST_CAP;
+}
+
 function deploy(hex, unitIdx, pid, silent){
     const me = G.players[pid-1];
     const u = M().sides[pid-1].units[unitIdx];
@@ -946,6 +965,7 @@ function deploy(hex, unitIdx, pid, silent){
     if (me.res < u.cost){ toast('资源不足：还差 '+(u.cost-me.res)+' ⚡','err'); sfx('err'); return false; }
     if (!canDeployAt(hex,pid)){ toast('只能部署在自己的领地或相邻中立格','err'); sfx('err'); return false; }
     if (homeCappedFor(pid, u)){ toast(`守土单位最多同时驻留 ${HOME_UNIT_CAP} 个`,'err'); sfx('err'); return false; }
+    if (harvestCappedFor(pid, u)){ toast(`资源兵最多同时驻留 ${HARVEST_CAP} 个`,'err'); sfx('err'); return false; }
 
     // 撤销快照：只记录人类玩家的手动部署（AI 的 silent 部署不入栈，避免跨回合串栈）
     if (!SIM.on && !silent) G.undo.push({
@@ -1355,6 +1375,11 @@ function decayWild(){
    · 落后补偿：领土落后方按差距补给（上限 +20），让对局能被追回
    ------------------------------------ */
 const SOFT_CELLS = 12;
+/* 资源兵：占领的格子只有在驻了「资源兵」时才恢复全额产出，否则只给象征性的一点 */
+const HARVEST_CAP = 4;          // 每方最多同时驻留 4 个资源兵
+const CELL_YIELD_HARVEST = 3;   // 资源兵所在格：恢复平衡前的普通格产出
+const CELL_YIELD_BARE = 1;      // 没有资源兵的领地：只给一点
+const CAP_YIELD = 8;            // 王城自带产出（家底，不需要资源兵）
 /* 资源上限：与其让数字堆到 180、200 变成摆设，不如封顶，逼玩家把资源变成场面 */
 const RES_CAP = 120;
 
@@ -1365,7 +1390,11 @@ function income(pid){
         const h = getHex(c,r);
         if (h.owner===pid){
             count++;
-            if (h.cap===pid) base += 6; else base += 2;
+            if (h.cap===pid) base += CAP_YIELD;                       // 王城：家底，恒定
+            else if (h.unit && h.unit.player===pid &&
+                     (h.unit.ability==='harvest' || h.unit.abi==='harvest'))
+                base += CELL_YIELD_HARVEST;                            // 驻了资源兵：全额
+            else base += CELL_YIELD_BARE;                              // 空地：只给一点
         }
         if (h.unit && h.unit.player===pid) units++;
     }
@@ -1390,9 +1419,9 @@ function territory(pid){
 }
 
 /* ---------- 胜负 ---------- */
-/* 各模式的胜利线：元素争霸是消耗战，格子更难铺开，门槛略低 */
+/* 胜利线：统一 80%，所有模式一致（只保留「占领敌方首都」这条速胜通道） */
 function winRatio(){
-    return (G && G.mode==='element') ? 0.45 : WIN_RATIO;
+    return WIN_RATIO;
 }
 
 function checkWin(){
@@ -1522,6 +1551,7 @@ function finish(w, why){
 /* 兵种角色：决定它该站哪儿 */
 function aiRoleOf(u){
     const a = (u && (u.abi || u.ability)) || '';   // 棋子用 abi，卡池里是 ability
+    if (a==='harvest')  return 'income';       // 资源兵：往腹地塞
     if (a==='home')     return 'guard';        // 守城：越靠家越硬
     if (a==='vanguard') return 'raider';       // 远袭：越离家越猛
     if (a==='pierce')   return 'breaker';      // 破防：专啃高防目标
@@ -1535,7 +1565,7 @@ function aiRoleOf(u){
 function aiIntent(pid){
     const opp = pid===1?2:1;
     const myCap = capPos(pid);
-    let threat = 0, enemyNear = 0, guards = 0, ownWalls = 0, ownUnits = 0;
+    let threat = 0, enemyNear = 0, guards = 0, ownWalls = 0, ownUnits = 0, ownHarvest = 0;
     for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++){
         const x = getHex(c,r);
         if (!x.unit) continue;
@@ -1546,6 +1576,7 @@ function aiIntent(pid){
             ownUnits++;
             if (d<=2) guards++;
             if ((x.unit.abi||x.unit.ability)==='home') ownWalls++;   // 我方已有几堵墙
+            if ((x.unit.abi||x.unit.ability)==='harvest') ownHarvest++; // 我方已有几个资源兵
         }
     }
     const myT = territory(pid), oppT = territory(opp);
@@ -1568,7 +1599,7 @@ function aiIntent(pid){
     else if (myT > oppT*1.22 || oppT <= 12) mode = 'press';      // 有优势：压上去斩首
     else mode = 'expand';                                        // 均势：先铺地
     const tactic = {defend:'回防固守', siege:'集中兵力破城', press:'压境斩首', expand:'扩张铺地'}[mode];
-    return {mode, tactic, threat, enemyNear, guards, ownWalls, ownUnits, myT, oppT,
+    return {mode, tactic, threat, enemyNear, guards, ownWalls, ownUnits, ownHarvest, myT, oppT,
             mySiegers, capRing, capGuard};
 }
 
@@ -1703,6 +1734,23 @@ function aiScore(h, u, pid, plan){
         case 'march':
             s += dOwn*0.85 + (neutralAdj+enemyAdj)*0.9;
             break;
+        case 'income': {
+            // 资源兵是长期投资，不是战力：评分要按「经济缺口 + 有没有空投资」来算，
+            // 否则它永远竞争不过当期就有用的战斗单位（AI 会一直不买）。
+            let bonus = 0;
+            if (G.turn <= 2)                 bonus -= 100;  // 开局先抢地，别把钱压在回报慢的东西上
+            else if (plan.ownHarvest < 2)    bonus += 20;   // 经济主力还没搭起来
+            else if (plan.ownHarvest < HARVEST_CAP) bonus += 6;
+            else                             bonus -= 100;  // 已满
+            if (plan.myT < 8)                bonus -= 12;   // 地盘太小，+3 的边际收益不值 14 资源
+            if (plan.threat === 0 && plan.enemyNear === 0) bonus += 8;   // 太平时期才适合投资
+            if (me_res(pid) < u.cost + 8)   bonus -= 10;   // 买完就空了，先保命
+            s += bonus;
+            s += dOwn<=2 ? 8 : (dOwn<=4 ? 3 : -12);        // 站腹地，别往前线送
+            s -= (enemyAdj + enemyUnitAdj) * 3.0;
+            if (dOwn===0) s -= 5;                          // 别占王城
+            break;
+        }
         case 'anchor':
             s += ownAdj*1.7 + 2;                                // 抱团
             break;
@@ -1740,8 +1788,9 @@ function aiScore(h, u, pid, plan){
         if (plan.enemyNear>=2 && dOwn<=2 && role==='guard') s += 2.5;
     }
 
-    // 守土已满：绝不再选（deploy 会拒绝，选它等于白白浪费一次部署）
+    // 守土 / 资源兵已满：绝不再选（deploy 会拒绝，选它等于白白浪费一次部署）
     if (homeCappedFor(pid, u)) return -999;
+    if (harvestCappedFor(pid, u)) return -999;
 
     // 性价比：同价位更划算的战力优先
     s += (u.atk+u.def)*0.42 - u.cost*0.05;
