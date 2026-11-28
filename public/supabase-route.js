@@ -84,6 +84,9 @@
     fallback: FALLBACK,
     get activeOrigin() { return active; },
     createClient(library, key) {
+       if (!library || typeof library.createClient !== 'function') {
+         throw new Error('Supabase JS SDK failed to load. Check the local vendor bundle.');
+       }
       return library.createClient(PRIMARY, key, { global: { fetch: routedFetch } });
     }
   });

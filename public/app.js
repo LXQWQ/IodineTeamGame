@@ -140,6 +140,10 @@
         async function updateAuthUI() {
             const authArea = document.getElementById('authArea');
             if (!authArea) return;
+            if (!supabase) {
+                authArea.innerHTML = '<button class="auth-btn" type="button" disabled title="请检查登录服务连接">🔐 云端登录暂不可用</button>';
+                return;
+            }
             const user = await getCurrentUserNickname();
             if (user) {
                 // 登录成功，将用户名写入 localStorage（供丹道化学游戏读取）
@@ -1773,14 +1777,20 @@
         // ======================= 初始化 =======================
         function initSupabase() {
             try {
-                supabase = window.SupabaseRoute.createClient(window.supabase, SUPABASE_ANON_KEY);
+                const library = window.supabase;
+                if (!library || typeof library.createClient !== 'function' || !window.SupabaseRoute) {
+                    throw new Error('本地 Supabase SDK 未加载');
+                }
+                supabase = window.SupabaseRoute.createClient(library, SUPABASE_ANON_KEY);
                 // 监听登录状态变化
                 supabase.auth.onAuthStateChange(() => {
                     updateAuthUI();
                 });
                 updateAuthUI();
             } catch(e) {
-                console.warn('Supabase init failed:', e);
+                supabase = null;
+                console.warn('Supabase 云端登录不可用:', e.message);
+                updateAuthUI();
             }
         }
         // 触发入场动画
@@ -1907,7 +1917,7 @@
     const SITE_VERSION = {
         year: 2026,        // 年份（显示取后两位：26）
         updateIndex: 4,    // 本年度中型及以上更新次数（2月#1 / 5月#2 / 10月#3 / 11月#4）
-        pushCount: 219,    // 本年度 GitHub 推送次数（每次提交推送都要 +1）
+        pushCount: 220,    // 本年度 GitHub 推送次数（每次提交推送都要 +1）
         date: '1128',      // 最近一次更新日期 MMDD
         snapshot: true     // true = 快照版本（带 w 段与日期）；false = 正式版本
     };

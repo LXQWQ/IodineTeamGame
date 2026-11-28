@@ -13,7 +13,10 @@
 
     document.addEventListener('DOMContentLoaded', async () => {
         const SUPABASE_ANON_KEY = 'sb_publishable_wH0spS1pkkrKe6pu7AwUKA_2cSK95rG';
-        const supabase = window.SupabaseRoute.createClient(window.supabase, SUPABASE_ANON_KEY);
+        const library = window.supabase;
+        const supabase = typeof library?.createClient === 'function' && window.SupabaseRoute
+            ? window.SupabaseRoute.createClient(library, SUPABASE_ANON_KEY)
+            : null;
         const MAX_FEEDBACK = 50;
         
         // 主题同步功能 - 只跟随主页
@@ -742,6 +745,12 @@
 
         initTheme();
         initSharedMusicPlayer(); // 初始化共享音乐播放器
+        if (!supabase) {
+            document.getElementById('userInfoArea').textContent = '云端登录暂不可用。';
+            document.getElementById('msgList').textContent = '留言服务暂时无法连接，请稍后刷新页面。';
+            document.getElementById('inputArea').replaceChildren();
+            return;
+        }
         await updateUserInfo();
         await renderFeedbacks();
         await renderInputArea();

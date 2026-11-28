@@ -25,7 +25,7 @@ function harness(){
 buildRoster=renderAll=renderHud=sfx=toast=()=>{};
 globalThis.rules={
  start:(mode='acid-base')=>newGame(mode,false,'hard',false,1),
- state:()=>G,restore:s=>{G=s;},hex:getHex,modes:MODES,ui:UI,
+ state:()=>G,restore:s=>{G=s;},hex:getHex,modes:MODES,ui:UI,capHex,
  sim:v=>{SIM.on=v;},simValue:()=>SIM.on,
  deploy:(c,r,i,pid=G.cur)=>deploy(getHex(c,r),i,pid,true),end:()=>endDeploy(true),
  plan:(state=G,diff='hard')=>{const gen=aiSearch(aiClone(state),diff);let step;do{step=gen.next();}while(!step.done);return step.value;},
@@ -54,7 +54,7 @@ let passed=0;
 function test(name,fn){r.start();fn();passed++;console.log('PASS '+name);}
 function clear(){
     for(const row of g().hexes)for(const h of row)Object.assign(h,{owner:0,unit:null,ph:7,potential:0,wildElement:null,press:{1:0,2:0}});
-    r.hex(2,2).owner=1;r.hex(8,8).owner=2;
+    r.capHex(1).owner=1;r.capHex(2).owner=2;
     g().turn=2;g().players.forEach(p=>p.res=50);
 }
 function army(pid,atk=3,def=3,abi='expand',power=1){return {id:'fixture',name:'fixture',formula:'T',player:pid,atk,def,abi,power};}
@@ -102,19 +102,21 @@ test('search supports partially spent turns and rejects the wrong faction',()=>{
     const before=JSON.stringify(g());assert.deepEqual(plain(r.play(2,'hard')),[]);assert.equal(JSON.stringify(g()),before);
     const plan=r.plan();assert(plan.actions.length<=1);r.commit(plan.actions,1);assert(g().deployed<=2);
 });
-test('an empty capital at seven siege pressure is defended before expansion',()=>{
+test('an imminent siege loss is defended before expansion',()=>{
     clear();g().players[0].res=50;
-    const cap=r.hex(2,2),enemy=r.hex(3,2);cap.press[2]=7;
-    enemy.owner=2;enemy.unit=army(2,6.6,5.4,'corrode',5);
-    for(const n of r.neighbors(3,2)){const h=r.hex(n.col,n.row);if(h!==cap)h.owner=2;}
+    const cap=r.capHex(1);cap.press[2]=10;
+    for(const enemy of [r.hex(3,2),r.hex(2,1)]){
+        enemy.owner=2;enemy.unit=army(2,6.6,5.4,'corrode',5);
+        for(const n of r.neighbors(enemy.col,enemy.row)){const h=r.hex(n.col,n.row);if(h!==cap)h.owner=2;}
+    }
     const plan=r.plan(),after=r.apply(g(),plan.actions,true,17);
     assert.equal(after.hexes[2][2].owner,1);assert(!after.over || after.winner!==2);
     assert(plan.actions.some(a=>a.c===2 && a.r===2));
 });
 test('a guaranteed capital capture takes precedence over resources and unit score',()=>{
-    clear();const cap=r.hex(8,8),h=r.hex(7,8);cap.press[1]=7;
-    h.owner=1;h.unit=army(1,6,8,'corrode',5);
-    for(const n of r.neighbors(7,8)){const x=r.hex(n.col,n.row);if(x!==cap)x.owner=1;}
+    clear();const cap=r.capHex(2);cap.press[1]=10;
+    const h=r.hex(cap.col-1,cap.row);h.owner=1;h.unit=army(1,6,8,'corrode',5);
+    for(const n of r.neighbors(h.col,h.row)){const x=r.hex(n.col,n.row);if(x!==cap)x.owner=1;}
     const plan=r.plan(),after=r.apply(g(),plan.actions,true,3);
     assert(after.over);assert.equal(after.winner,1);
 });
@@ -137,7 +139,8 @@ test('late-game planning finds the territory win before the final settlement',()
 });
 test('a final-turn lead does not trigger pointless resource investments',()=>{
     clear();g().cur=2;g().turn=30;g().players[1].res=28;
-    Object.assign(r.hex(8,7),{owner:2,ph:11});Object.assign(r.hex(7,8),{owner:2,ph:11});
+    const cap=r.capHex(2);
+    Object.assign(r.hex(cap.col,cap.row-1),{owner:2,ph:11});Object.assign(r.hex(cap.col-1,cap.row),{owner:2,ph:11});
     const plan=r.plan(),after=r.apply(g(),plan.actions,true,1);
     assert(after.over);assert.equal(after.winner,2);assert.equal(plan.actions.length,0);
 });
@@ -148,6 +151,17 @@ test('position evaluation is antisymmetric and terminal wins dominate material',
 });
 test('saving resources and passing remains available when no unit is affordable',()=>{
     g().players[0].res=0;const plan=r.plan();assert.equal(plan.actions.length,0);assert(Number.isFinite(plan.score));
+});
+test('AI can use a free reserve without modifying the live reserve during search',()=>{
+    g().turn=2;
+    const player=g().players[0], unit=r.modes[g().mode].sides[0].units[0];
+    player.res=0;player.reserve.push({id:unit.id,round:1});
+    const before=JSON.stringify(g()), plan=r.plan();
+    assert(plan.actions.some(a=>a.reserve===0));
+    assert.equal(JSON.stringify(g()),before);
+    const expected=r.apply(g(),plan.actions,false,g().rng);
+    assert.equal(expected.players[0].reserve.length,0);assert.equal(player.reserve.length,1);
+    r.commit(plan.actions,1);assert.equal(player.reserve.length,0);assert.equal(player.res,0);
 });
 test('clearing timers cancels an in-progress AI before it can deploy',()=>{
     g().vsAI=true;g().humanSide=2;r.aiTurn();assert(r.job());
