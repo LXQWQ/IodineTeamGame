@@ -26,13 +26,18 @@
           <span class="tag">空格暂停</span>
           <span class="tag">零版权素材</span>
         </div>
+        <div class="menu-import">
+          <button id="importLocalFilesButton" class="import-btn" type="button">导入本地 PEC 谱面</button>
+          <input id="importLocalFiles" type="file" accept=".pec,.txt,.ogg,.mp3,.wav,.m4a,.flac,audio/*" multiple>
+          <span>可同时选谱面与音频</span>
+        </div>
       </header>
 
       <div class="track-grid" id="trackGrid"></div>
 
       <footer class="menu-foot">
         <p><b>玩法</b>：音符从判定线两侧向判定线移动，重合瞬间触碰。Tap 点一下 · Drag 按住滑行 · Hold 长按不撒手 · Flick 向任意方向甩。</p>
-        <p class="dim">三首曲子与全部谱面均由本页程序实时生成，不含任何第三方音频、图片或官方谱面资源。</p>
+        <p class="dim">内置曲目与素材由本页程序生成；本地 PEC 谱面及音频仅在当前浏览器会话读取，不会上传。</p>
       </footer>
     </div>
   </section>
@@ -76,6 +81,7 @@
 <script src="./audio.js"></script>
 <script src="./charts.js"></script>
 <script src="./render.js"></script>
+<script src="./pec.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

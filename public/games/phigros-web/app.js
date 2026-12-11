@@ -19,12 +19,14 @@
     state: 'menu',        // menu | playing | paused | result
     trackId: null,
     chart: null,
+    importedTracks: [],
     audio: null,
     render: null,
     t: 0,
     lastWall: 0,
     score: 0,
     auto: false,
+    hiddenPause: false,
     failGuard: 0
   };
 
@@ -59,25 +61,53 @@
     const grid = $('#trackGrid');
     const scores = loadScores();
     grid.innerHTML = '';
-    ORDER.forEach(function (id) {
-      const m = TRACK_META[id];
+    ORDER.concat(S.importedTracks.map(function (track) { return track.id; })).forEach(function (id) {
+      const local = S.importedTracks.find(function (track) { return track.id === id; });
+      const m = local ? local.meta : TRACK_META[id];
       const sc = scores[id];
       const card = document.createElement('button');
       card.className = 'track-card';
       card.type = 'button';
       card.style.setProperty('--tc', m.color);
-      card.innerHTML =
-        '<div class="tc-cover"><span class="tc-lv">Lv.' + m.level + '</span>' +
-        '<span class="tc-diff">' + m.diff + '</span></div>' +
-        '<div class="tc-body">' +
-        '<div class="tc-title">' + m.title + '</div>' +
-        '<div class="tc-sub">' + m.artist + ' · BPM ' + m.bpm + '</div>' +
-        '<div class="tc-desc">' + m.desc + '</div>' +
-        '<div class="tc-score">' + (sc
-          ? '<b class="rank rank-' + sc.rank + '">' + sc.rank + '</b> ' +
-            String(sc.score).padStart(7, '0') + ' <span>最高连击 ' + sc.maxCombo + '</span>'
-          : '<span class="tc-none">尚未挑战</span>') + '</div>' +
-        '</div>';
+      const cover = document.createElement('div');
+      cover.className = 'tc-cover';
+      const level = document.createElement('span');
+      level.className = 'tc-lv';
+      level.textContent = 'Lv.' + m.level;
+      const difficulty = document.createElement('span');
+      difficulty.className = 'tc-diff';
+      difficulty.textContent = m.diff;
+      cover.append(level, difficulty);
+
+      const body = document.createElement('div');
+      body.className = 'tc-body';
+      const title = document.createElement('div');
+      title.className = 'tc-title';
+      title.textContent = m.title;
+      const subtitle = document.createElement('div');
+      subtitle.className = 'tc-sub';
+      subtitle.textContent = m.artist + ' · BPM ' + m.bpm;
+      const description = document.createElement('div');
+      description.className = 'tc-desc';
+      description.textContent = m.desc;
+      const score = document.createElement('div');
+      score.className = 'tc-score';
+      if (sc) {
+        const rank = document.createElement('b');
+        rank.className = 'rank rank-' + sc.rank;
+        rank.textContent = sc.rank;
+        score.append(rank, document.createTextNode(' ' + String(sc.score).padStart(7, '0') + ' '));
+        const combo = document.createElement('span');
+        combo.textContent = '最高连击 ' + sc.maxCombo;
+        score.appendChild(combo);
+      } else {
+        const none = document.createElement('span');
+        none.className = 'tc-none';
+        none.textContent = '尚未挑战';
+        score.appendChild(none);
+      }
+      body.append(title, subtitle, description, score);
+      card.append(cover, body);
       card.addEventListener('click', function () { startTrack(id); });
       grid.appendChild(card);
     });
@@ -85,13 +115,14 @@
 
   /* ---------- 开始 ---------- */
   function startTrack(id) {
-    const m = TRACK_META[id];
+    const local = S.importedTracks.find(function (track) { return track.id === id; });
+    const m = local ? local.meta : TRACK_META[id];
     document.documentElement.style.setProperty('--accent', m.color);
     $('#hudTitle').textContent = m.title;
     $('#hudDiff').textContent = m.diff + ' Lv.' + m.level;
 
     S.trackId = id;
-    S.chart = new E.Chart(CH.make(id));
+    S.chart = new E.Chart(local ? local.chart : CH.make(id));
     S.chart.reset();
     S.score = 0;
     S.t = 0;
@@ -104,12 +135,35 @@
 
     if (!S.audio) S.audio = A.engine;
     S.audio.init && S.audio.init();
-    S.audio.startTrack(id);
+    let audioStart;
+    if (local && local.audioFile) {
+      audioStart = S.audio.startFileTrack(local.audioFile, m.bpm);
+    } else if (local) {
+      const barSeconds = 60 / m.bpm * 4;
+      audioStart = Promise.resolve(S.audio.startTrack('neon', {
+        bpm: m.bpm,
+        bars: Math.max(1, Math.ceil(S.chart.duration / barSeconds)),
+        beatsPerBar: 4
+      }));
+    } else {
+      audioStart = Promise.resolve(S.audio.startTrack(id));
+    }
 
     show('game');
     S.state = 'playing';
     S.lastWall = performance.now();
     requestAnimationFrame(loop);
+    if (audioStart && typeof audioStart.catch === 'function') {
+      audioStart.catch(function (error) {
+        if (S.trackId !== id) return;
+        console.error('Local audio could not be decoded:', error);
+        if (S.audio) S.audio.stop();
+        S.state = 'menu';
+        buildMenu();
+        show('menu');
+        window.alert('本地音频无法解码，请选择 OGG、MP3、WAV、M4A 或 FLAC 文件。');
+      });
+    }
   }
 
   function show(name) {
@@ -136,7 +190,7 @@
       drawFrame(t, dts, false);
 
       // 结束条件：音乐播完 + 留 1.5 秒余韵
-      if (t > S.audio.duration() + 1.2) {
+      if (t > Math.max(S.audio.duration(), S.chart.duration) + 1.2) {
         finish();
         return;
       }
@@ -359,6 +413,43 @@
       $('#pauseMask').classList.remove('on');
       backToMenu();
     });
+    const importButton = $('#importLocalFilesButton');
+    const importInput = $('#importLocalFiles');
+    if (importButton && importInput && window.PhiPEC) {
+      importButton.addEventListener('click', function () { importInput.click(); });
+      importInput.addEventListener('change', async function () {
+        const files = Array.prototype.slice.call(importInput.files || []);
+        importInput.value = '';
+        const chartFile = files.find(function (file) { return /\.(pec|txt)$/i.test(file.name); });
+        const audioFile = files.find(function (file) { return /\.(ogg|mp3|wav|m4a|flac)$/i.test(file.name); });
+        if (!chartFile) {
+          window.alert('请选择一个 PEC/TXT 谱面文件；也可以同时选择本地音频。');
+          return;
+        }
+        const title = chartFile.name.replace(/\.(pec|txt)$/i, '');
+        try {
+          const chart = window.PhiPEC.parse(await chartFile.text(), { title: title, artist: '本地谱面' });
+          const colorIndex = S.importedTracks.length % 3;
+          const colors = ['#4ff0ff', '#ff5fd2', '#ffd166'];
+          const id = 'pec-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+          const meta = {
+            title: title,
+            artist: audioFile ? audioFile.name : '本地 PEC 谱面',
+            diff: 'PEC',
+            level: '--',
+            bpm: chart.meta.bpm,
+            color: colors[colorIndex],
+            desc: chart.lines.reduce(function (n, line) { return n + line.notes.length; }, 0) +
+              ' 个音符 · ' + (audioFile ? '使用所选本地音频' : '未选音乐，使用节奏匹配的程序化伴奏')
+          };
+          S.importedTracks.push({ id: id, meta: meta, chart: chart, audioFile: audioFile || null });
+          buildMenu();
+        } catch (error) {
+          console.error('PEC import failed:', error);
+          window.alert('谱面导入失败：' + (error && error.message ? error.message : '格式无效'));
+        }
+      });
+    }
   }
 
   /* ---------- 启动 ---------- */
@@ -367,6 +458,21 @@
     bindInput();
     bindButtons();
     show('menu');
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        if (S.state === 'playing' && !S.hiddenPause) {
+          S.hiddenPause = true;
+          if (S.audio && S.audio.pause) S.audio.pause();
+        }
+        return;
+      }
+      if (!S.hiddenPause) return;
+      S.hiddenPause = false;
+      if (S.state === 'playing') {
+        if (S.audio && S.audio.resume) S.audio.resume();
+        S.lastWall = performance.now();
+      }
+    });
     window.addEventListener('resize', function () {
       if (S.render) S.render.resize();
     });

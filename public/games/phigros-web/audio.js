@@ -70,6 +70,10 @@
     this.sfxGain = null;
     this.timer = null;
     this.track = null;
+    this.bufferSource = null;
+    this.fileMode = false;
+    this.fileDuration = 0;
+    this.fileGeneration = 0;
     this.startAt = 0;       // 曲目 0 秒对应的 AudioContext 时间
     this.cursorBar = 0;     // 已排程到第几小节（按 16 分音符推进）
     this.step = 0;          // 全局 16 分音符序号
@@ -255,20 +259,57 @@
   };
 
   /* ---------- 曲目调度 ---------- */
-  AudioEngine.prototype.startTrack = function (id) {
+  AudioEngine.prototype.startTrack = function (id, overrides) {
+    this.stop();
     const ctx = this.ensure();
     if (!ctx) return null;
-    this.track = TRACKS[id] || TRACKS.neon;
+    this.track = Object.assign({}, TRACKS[id] || TRACKS.neon, overrides || {});
     this.trackId = id;
+    this.fileMode = false;
+    this.fileDuration = 0;
     this.step = 0;
     this.cursorBar = 0;
     this.paused = false;
     this.startAt = ctx.currentTime + 0.35;   // 留 350ms 缓冲，等第一帧渲染
-    this.stopScheduler();
     const self = this;
     this.timer = setInterval(function () { self.schedule(); }, SCAN_MS);
     this.schedule();
     return this.track;
+  };
+
+  AudioEngine.prototype.startFileTrack = function (file, bpm) {
+    this.stop();
+    const ctx = this.ensure();
+    if (!ctx) return Promise.reject(new Error('Web Audio is unavailable'));
+    if (!file || typeof file.arrayBuffer !== 'function') return Promise.reject(new Error('Audio file is invalid'));
+
+    const generation = ++this.fileGeneration;
+    this.fileMode = true;
+    this.trackId = 'local-file';
+    this.track = { bpm: Number(bpm) > 0 ? Number(bpm) : 120, bars: 1, beatsPerBar: 4 };
+    this.step = 0;
+    this.cursorBar = 0;
+    this.paused = false;
+    this.startAt = Infinity;
+
+    return Promise.resolve().then(function () { return file.arrayBuffer(); })
+      .then(function (data) { return ctx.decodeAudioData(data.slice(0)); })
+      .then((buffer) => {
+        if (generation !== this.fileGeneration || !this.fileMode) return null;
+        this.fileDuration = buffer.duration;
+        this.track.bars = Math.max(1, Math.ceil(buffer.duration / (60 / this.track.bpm * this.track.beatsPerBar)));
+        this.startAt = ctx.currentTime + 0.35;
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(this.musicGain);
+        source.start(this.startAt);
+        this.bufferSource = source;
+        return buffer.duration;
+      })
+      .catch((error) => {
+        if (generation === this.fileGeneration) this.stop();
+        throw error;
+      });
   };
 
   AudioEngine.prototype.stopScheduler = function () {
@@ -276,9 +317,17 @@
   };
 
   AudioEngine.prototype.stop = function () {
+    this.fileGeneration++;
     this.stopScheduler();
+    if (this.bufferSource) {
+      try { this.bufferSource.stop(); } catch (e) { /* source may have ended */ }
+      this.bufferSource = null;
+    }
+    this.fileMode = false;
+    this.fileDuration = 0;
     this.paused = false;
     this.track = null;
+    this.trackId = null;
   };
 
   /* ---------- 暂停 / 恢复 ----------
@@ -301,7 +350,7 @@
     const self = this;
     const restart = function () {
       if (!self.track || self.paused) return;
-      if (!self.timer) {
+      if (!self.fileMode && !self.timer) {
         self.timer = setInterval(function () { self.schedule(); }, SCAN_MS);
       }
       self.schedule();
@@ -315,21 +364,26 @@
   // 曲内时间（秒）；配合 offset 使用
   AudioEngine.prototype.now = function () {
     if (!this.ctx || !this.track) return 0;
+    if (this.fileMode && !this.bufferSource) return -1;
     return this.ctx.currentTime - this.startAt;
   };
 
   AudioEngine.prototype.stepDur = function () {
     // 一个 16 分音符的秒数
     const t = this.track;
+    if (!t) return 0;
     return (60 / t.bpm) / 4;
   };
 
   AudioEngine.prototype.totalSteps = function () {
     const t = this.track;
+    if (!t) return 0;
     return t.bars * t.beatsPerBar * 4;
   };
 
   AudioEngine.prototype.duration = function () {
+    if (this.fileMode) return this.fileDuration;
+    if (!this.track) return 0;
     return this.totalSteps() * this.stepDur();
   };
 
@@ -339,7 +393,7 @@
   };
 
   AudioEngine.prototype.schedule = function () {
-    if (!this.ctx || !this.track) return;
+    if (!this.ctx || !this.track || this.fileMode) return;
     const t = this.track;
     const sd = this.stepDur();
     const horizon = this.ctx.currentTime + LOOKAHEAD;

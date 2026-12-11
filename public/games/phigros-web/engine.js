@@ -203,20 +203,16 @@
     const notes = this.notes;
 
     if (phase === 'up') {
+      const releasedAt = Number.isFinite(t) ? t : 0;
       // 松手：检查是否打断了正在按的 hold
       for (let i = 0; i < notes.length; i++) {
         const n = notes[i];
         if (n.type === C.NOTE.HOLD && n.state === 1 && n.holdActive && n.holdKey === pid) {
           n.holdActive = false;
           n.holdKey = 0;
-          if (n.holdDone < n.holdTime * 0.55) {
-            // 早松手 → 断连但不算 miss 扣分（Phigros 里长条松开只算 Bad）
-            n.holdDone = 0;
-            this.combo = 0;
-            this.counts.bad++;
-            n.judge = 'bad';
-            events.push({ note: n, grade: 'bad', combo: 0 });
-          }
+          n.holdDone = Math.max(0, releasedAt - n.holdStart);
+          // 松手时用事件时间结算，避免漏掉尾判帧；尾判宽限内完成，否则只记一次 Bad。
+          this._applyJudge(n, n.holdDone >= n.holdTime - C.HOLD_TAIL_GRACE ? 'perfect' : 'bad', events);
         }
       }
       return events;
@@ -233,8 +229,8 @@
       // 纵向：note 的高度 → 时间差
       for (let i = 0; i < notes.length; i++) {
         const n = notes[i];
-        if (n.line !== li || n.state === 2) continue;
-        if (n.type === C.NOTE.HOLD && n.state === 1) continue;
+        // 已判定的 TAP / DRAG / FLICK 不能因连续 pointermove 再次计分。
+        if (n.line !== li || n.state !== 0) continue;
         // 时间窗：以纵向反推的时间差为准，但也要用真实时间做上限保护
         const dtscreen = loc.v / (Math.max(0.35, n.speed) * C.SPEED_K);   // 秒
         const dt = n.time - t;
@@ -263,10 +259,7 @@
       best.holdStart = t;
       best.judge = 'perfect';
       best.state = 1;
-      this.combo++;
-      if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-      this.counts.perfect++;
-      this.judged++;
+      // Hold 只在尾判完成时计为一个音符，开头按下不提前给分。
       events.push({ note: best, grade: 'perfect', combo: this.combo, holdStart: true });
       return events;
     } else if (best.type === C.NOTE.DRAG) {
@@ -303,13 +296,9 @@
         n.holdDone = t - n.holdStart;
         if (n.holdDone >= n.holdTime - C.HOLD_TAIL_GRACE) {
           n.holdActive = false;
-          n.state = 1;
-          n.judge = 'perfect';
-          this.counts.perfect++;
-          this.combo++;
-          if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-          this.judged++;
-          events.push({ note: n, grade: 'perfect', combo: this.combo, holdEnd: true });
+          n.holdKey = 0;
+          this._applyJudge(n, 'perfect', events);
+          events[events.length - 1].holdEnd = true;
         }
         continue;
       }
@@ -321,9 +310,6 @@
         if (t >= n.time) {
           if (n.type === C.NOTE.HOLD) {
             n.state = 1; n.holdActive = true; n.holdStart = t; n.holdKey = -1;
-            this.counts.perfect++; this.combo++;
-            if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-            this.judged++;
             events.push({ note: n, grade: 'perfect', combo: this.combo, holdStart: true });
           } else {
             this._applyJudge(n, 'perfect', events);
