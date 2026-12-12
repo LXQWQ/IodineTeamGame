@@ -75,7 +75,32 @@
     live.retry = retry || null;
     $('#liveRetry').hidden = !retry;
   }
-  function liveFile(id) { return '/api/phira/charts/' + id + '/file'; }
+  async function downloadLive(track, name) {
+    if (live.request) live.request.abort();
+    const control = live.request = new AbortController();
+    $('#liveCancel').hidden = false;
+    liveMessage('正在下载：' + track.title);
+    try {
+      const blob = await window.PhiRoutes.file(track.id, control.signal);
+      if (control.signal.aborted) return;
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      try {
+        link.href = url;
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
+      liveMessage(live.pageLabel);
+    } catch (err) {
+      if (live.request === control) liveMessage(control.signal.aborted ? '已取消下载' : err.message, () => downloadLive(track, name));
+    } finally {
+      if (live.request === control) { live.request = null; $('#liveCancel').hidden = true; }
+    }
+  }
   function trackButton(track, select) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -102,11 +127,7 @@
     $('#liveCancel').hidden = false;
     liveMessage('正在读取 Phira 曲库…');
     try {
-      const params = new URLSearchParams({page:String(page)});
-      if (query) params.set('q',query);
-      const res = await fetch('/api/phira/charts?' + params, {signal});
-      if (!res.ok) throw new Error('曲库暂不可用（HTTP ' + res.status + '）');
-      const data = await res.json();
+      const data = await window.PhiRoutes.catalog(page, query, signal);
       if (signal.aborted) return;
       if (!Array.isArray(data.tracks) || typeof data.hasMore !== 'boolean') throw new Error('曲库返回了无效的目录');
       const rows = document.createDocumentFragment();
@@ -121,8 +142,9 @@
         play.dataset.phiraId = String(track.id);
         play.setAttribute('aria-label', '尝试演奏：' + track.title);
         const download = document.createElement('a');
-        download.href = liveFile(track.id);
+        download.href = window.PhiRoutes.filePath(track.id);
         download.download = 'phira-' + track.id + '.zip';
+        download.addEventListener('click', ev => { ev.preventDefault(); downloadLive(track, download.download); });
         download.textContent = '下载原包';
         download.setAttribute('aria-label', '下载原包：' + track.title);
         row.append(play, download);
@@ -351,9 +373,8 @@
         S.load = new AbortController();
         const signal = S.load.signal;
         $('#hudDiff').textContent = '正在下载并解析 Phira 谱包';
-        const res = await fetch(liveFile(online.id), {signal});
-        if (!res.ok) throw new Error('谱包下载失败（HTTP ' + res.status + '）');
-        const pack = await window.PhiLivePack.readResponse(res, signal);
+        const blob = await window.PhiRoutes.file(online.id, signal);
+        const pack = await window.PhiLivePack.readResponse(new Response(blob), signal);
         if (round !== S.round) return;
         chart = pack.chart;
         m.bpm = chart.meta.bpm;
