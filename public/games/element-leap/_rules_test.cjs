@@ -26,14 +26,25 @@ const ctx={
 ctx.window=ctx; vm.createContext(ctx);
 const expose=`
 renderAll=fitCanvas=hint=burst=()=>{};
-globalThis.rules={start:boot,state:()=>G,roll,spawn,pick:pickPiece,next:nextTurn,
+globalThis.rules={start:()=>{G=newGame(1,0);_forceDie=0;},generated:(s,t)=>{G=newGame(s,t);_forceDie=0;},board:makeBoard,state:()=>G,roll,spawn,pick:pickPiece,next:nextTurn,
   end:endPhase,resolve:resolveLanding,shift:shiftPiece,home:sendHome,
   takeoff,draw:drawReactionCard,apply:applyCard,targets:cardTargets,
-  force:v=>{_forceDie=v;},cards:REACTION_CARDS,starts:FAM_ORDER.map(k=>FAMILIES[k].startIdx)};
+  force:v=>{_forceDie=v;},cards:REACTION_CARDS,get starts(){return G.families.map(f=>f.startIdx);}};
 `;
 assert(source.includes('\nboot();'));
 vm.runInContext(source.replace('\nboot();','\n'+expose+'\nboot();'),ctx);
 const r=ctx.rules, g=()=>r.state(), piece=(fi=0,pi=0)=>g().families[fi].pieces[pi];
+// The historical rule scenarios use specific landing squares (e.g. tile 51 boosts
+// across the finish). Fix their board only; the full games below use real generated boards.
+function fixture(){
+  r.generated(1,0);
+  const starts=[2,3,5,8];
+  g().families.forEach((f,i)=>{f.startIdx=starts[i];});
+  g().board={...g().board,starts,cells:g().board.cells.map((c,i)=>({...c,kind:
+    [10,21,29,35,43,51].includes(i)?'catalyst':[7,13,20,26,33,39,45,50].includes(i)?'reaction':
+    [5,16,24,31,38,47].includes(i)?'decay':[1,9,17].includes(i)?'noble':'plain'}))};
+}
+r.start=fixture;
 function flush(){
   let n=0;
   while(queue.length){
@@ -235,7 +246,7 @@ function invariant(){
 let totalActions=0, wins=0;
 const seenCards=new Set();
 for(let run=1;run<=40;run++){
-  queue=[];seed=run;r.start();
+  queue=[];seed=run;r.generated(run,run%4);
   for(let action=0;action<6000 && g().phase!=='over';action++){
     invariant();
     if(g().phase==='card'){
