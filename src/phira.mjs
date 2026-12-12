@@ -63,13 +63,27 @@ function readerFor(response, cap) {
 
 async function metadata(url, signal, fetcher) {
   const reader = readerFor(await upstream(url, 'meta', signal, fetcher), META_LIMIT);
-  const decoder = new TextDecoder('utf-8', {fatal:true});
-  let text = '';
+  const parts = [];
+  let length = 0;
   for (;;) {
     const {done,value} = await reader.next();
-    if (done) return JSON.parse(text + decoder.decode());
-    text += decoder.decode(value, {stream:true});
+    if (done) break;
+    parts.push(value);
+    length += value.length;
   }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const part of parts) { bytes.set(part, offset); offset += part.length; }
+  const text = new TextDecoder().decode(bytes);
+  // A genuine U+FFFD round-trips; a replacement caused by malformed input does not.
+  if (text.includes('\uFFFD')) {
+    const start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+    const encoded = new TextEncoder().encode(text);
+    if (encoded.length !== length - start || encoded.some((b,i) => b !== bytes[start+i])) {
+      fail(502, 'Invalid UTF-8 in Phira metadata');
+    }
+  }
+  return JSON.parse(text);
 }
 
 async function packageBody(response) {

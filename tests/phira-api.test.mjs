@@ -29,6 +29,22 @@ test('an entirely filtered page still points to the next upstream page', async (
   assert.deepEqual(await r.json(), {page:1,total:37,hasMore:true,tracks:[]});
 });
 
+test('metadata handles split UTF-8, an optional BOM and a genuine replacement character', async () => {
+  const name = '\u4f60\u597d\u{1f3b5}\ufffd';
+  for (const prefix of ['', '\ufeff']) {
+    const bytes = new TextEncoder().encode(prefix + JSON.stringify({count:1,results:[{...chart,name}]}));
+    const r = await run('', () => new Response(chunks(...Array.from(bytes, b => [b]))));
+    assert.equal(r.status,200);
+    assert.equal((await r.json()).tracks[0].title,name);
+  }
+});
+
+test('malformed UTF-8 inside an otherwise valid JSON string is rejected', async () => {
+  const bytes = new TextEncoder().encode(JSON.stringify({count:1,results:[{...chart,name:'~'}]}));
+  bytes[bytes.indexOf(0x7e)] = 0xff;
+  assert.equal((await run('', () => new Response(bytes))).status,502);
+});
+
 test('parameters, arbitrary destinations and methods rejected before fetch', async () => {
   const deny = () => assert.fail('unexpected request');
   for (const path of ['?page=0','?page=1&page=2','?url=https://example.net',
