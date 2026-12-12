@@ -1,0 +1,3 @@
+# Content-addressed catalog files must survive checkout on Windows byte for byte.
+community/** -text
+community/parts/**/*.bin binary

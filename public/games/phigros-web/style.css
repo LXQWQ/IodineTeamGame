@@ -253,6 +253,17 @@ html, body {
 .song-stats { min-height:2.6em; margin:8px 0; }
 #extraTracks { margin-top:20px; }
 #extraTracks summary { cursor:pointer; padding:12px 0; color:#c4ccd4; }
+#communityLibrary { margin-top:20px; border-block:1px solid var(--line); padding-bottom:4px; }
+#communityLibrary summary { padding:14px 0; cursor:pointer; font-weight:700; }
+.library-head, .library-controls { display:flex; align-items:center; gap:8px; }
+.library-head { justify-content:space-between; color:#c4ccd4; font-size:.85rem; margin:2px 0 8px; }
+.library-controls button { background:transparent; color:inherit; border:1px solid var(--line); min-width:38px; min-height:36px; cursor:pointer; }
+.library-controls button:disabled { opacity:.38; cursor:default; }
+.community-track { width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; text-align:left; gap:4px 12px; padding:10px 12px; background:transparent; color:var(--txt); border:0; border-top:1px solid var(--line); cursor:pointer; }
+.community-track:hover,.community-track:focus-visible { background:rgba(255,255,255,.07); }
+.community-track strong,.community-track small { overflow-wrap:anywhere; }
+.community-track small { color:#c4ccd4; grid-column:1; }
+.community-track span { grid-column:2; grid-row:1/3; color:#ead391; overflow-wrap:anywhere; max-width:7rem; }
 .hud-left { position:absolute; bottom:max(16px,env(safe-area-inset-bottom)); left:max(18px,env(safe-area-inset-left)); }
 #screen-game .hud { bottom:0; }
 #screen-game .hud-right { align-self:flex-start; }

@@ -25,6 +25,8 @@
           <button type="button" class="import-btn mute-toggle" aria-pressed="false">静音：关</button>
           <button id="importLocalFilesButton" class="import-btn" type="button">导入本地谱面</button>
           <input id="importLocalFiles" type="file" accept=".json,.pec,.txt,.ogg,.mp3,.wav,.m4a,.flac,audio/*" multiple>
+          <button id="importPhiraFolderButton" class="import-btn" type="button">导入 Phira 下载目录</button>
+          <input id="importPhiraFolder" type="file" webkitdirectory multiple>
           <span>JSON v3 / PEC · 可附音频</span>
         </div>
       </header>
@@ -44,8 +46,22 @@
           <button type="button" class="btn primary" id="startFeatured">开始演奏</button>
         </div>
       </section>
+      <details id="communityLibrary">
+        <summary>社区谱面</summary>
+        <div class="library-head">
+          <span id="communityStatus" aria-live="polite"></span>
+          <div class="library-controls">
+            <button type="button" id="communityRetry" hidden>重试</button>
+            <button type="button" id="communityPrev" aria-label="上一页" title="上一页" disabled>←</button>
+            <button type="button" id="communityNext" aria-label="下一页" title="下一页" disabled>→</button>
+          </div>
+        </div>
+        <div id="communityTracks"></div>
+      </details>
       <details id="extraTracks">
         <summary>本地谱面与练习曲</summary>
+        <p id="folderStatus" role="status" hidden></p>
+        <details id="folderSkipped" hidden><summary>未导入的谱包</summary><ul></ul></details>
         <div class="track-grid" id="trackGrid"></div>
       </details>
 
@@ -99,6 +115,8 @@
 <script src="./render.js"></script>
 <script src="./pec.js"></script>
 <script src="./phi-json.js"></script>
+<script src="./community.js"></script>
+<script src="./phira-folder.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

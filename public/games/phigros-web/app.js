@@ -20,6 +20,7 @@
     trackId: null,
     chart: null,
     importedTracks: [],
+    community: null,
     audio: null,
     render: null,
     t: 0,
@@ -63,6 +64,61 @@
   const ORDER = ['neon', 'prism', 'solstice'];
   const LEVELS = { ez: [1, 66, 'Barbarianerman'], hd: [6, 393, '阿爽 fixed by Clutter'], in: [12, 729, 'Barbarianerman vs. NerSAN'] };
   const songDir = './tracks/glaciaxion/';
+  const library = {manifest:null, page:0, rendered:-1, request:null, retry:null};
+  function libraryMessage(text, retry) {
+    $('#communityStatus').textContent = text;
+    library.retry = retry || null;
+    $('#communityRetry').hidden = !retry;
+  }
+  async function loadCommunityPage(n) {
+    if (library.request) library.request.abort();
+    const control = library.request = new AbortController();
+    const signal = control.signal;
+    const list = $('#communityTracks');
+    list.replaceChildren();
+    library.rendered = -1;
+    $('#communityPrev').disabled = $('#communityNext').disabled = true;
+    libraryMessage('正在读取曲库…');
+    try {
+      if (!library.manifest) {
+        const catalog = await window.PhiCommunity.index(signal);
+        if (signal.aborted) return;
+        library.manifest = catalog;
+      }
+      const catalog = library.manifest;
+      if (!catalog.total) { libraryMessage('暂无已同步的谱面'); return; }
+      n = Math.min(catalog.pages.length-1,Math.max(0,n));
+      library.page = n;
+      const tracks = await window.PhiCommunity.page(catalog.pages[n],signal);
+      if (signal.aborted) return;
+      for (const track of tracks) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'community-track';
+        button.dataset.communityId = String(track.id);
+        const title = document.createElement('strong'), by = document.createElement('small'), difficulty = document.createElement('span');
+        title.textContent = track.title;
+        by.textContent = [track.artist, track.charter && '谱师：' + track.charter].filter(Boolean).join(' · ');
+        difficulty.textContent = communityLevel(track);
+        button.append(title,by,difficulty);
+        button.addEventListener('click', () => {
+          S.community = track;
+          startTrack('community-' + track.id);
+        });
+        list.appendChild(button);
+      }
+      library.rendered = n;
+      libraryMessage('第 ' + (n+1) + ' / ' + catalog.pages.length + ' 页 · 共 ' + catalog.total + ' 张谱面');
+    } catch (err) {
+      if (!signal.aborted) libraryMessage(err.message, () => { library.manifest = null; loadCommunityPage(n); });
+    } finally {
+      if (library.request === control) {
+        library.request = null;
+        $('#communityPrev').disabled = !library.manifest || n <= 0;
+        $('#communityNext').disabled = !library.manifest || n+1 >= library.manifest.pages.length;
+      }
+    }
+  }
   let difficulty = 'ez';
   function featuredId() { return 'glaciaxion-' + difficulty; }
   function featuredStats() {
@@ -70,6 +126,12 @@
     $('#featuredStats').textContent = level[1] + ' NOTES · Chart: ' + level[2] +
       (record ? ' · BEST ' + String(record.score).padStart(7, '0') : '');
     $$('[data-difficulty]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.difficulty === difficulty)));
+  }
+
+  function communityLevel(track) {
+    const label = String(track.level || '').trim();
+    if (/\d/.test(label) || !Number.isFinite(track.difficulty)) return label || '社区';
+    return (label || '社区') + ' Lv.' + Number(track.difficulty.toFixed(1));
   }
 
   function buildMenu() {
@@ -157,12 +219,19 @@
     endRound();
     const round = S.round;
     const local = S.importedTracks.find(function (track) { return track.id === id; });
+    const community = S.community && id === 'community-' + S.community.id ? S.community : null;
     const key = id.startsWith('glaciaxion-') && id.slice('glaciaxion-'.length);
-    const m = key ? { title: 'Glaciaxion', artist: 'SunsetRay', diff: key.toUpperCase(), level: LEVELS[key][0], bpm: 140, color: '#f2d68a', artwork: $('#glaciaxionArt') } : local ? local.meta : TRACK_META[id];
+    const m = key ? { title: 'Glaciaxion', artist: 'SunsetRay', diff: key.toUpperCase(), level: LEVELS[key][0], bpm: 140, color: '#f2d68a', artwork: $('#glaciaxionArt') }
+      : community ? {title:community.title,artist:community.artist,diff:communityLevel(community),level:null,bpm:community.bpm || 120,color:'#e2c788'}
+      : local ? local.meta : TRACK_META[id];
     S.meta = m;
+    if (community && library.manifest) {
+      libraryMessage('第 ' + (library.page+1) + ' / ' + library.manifest.pages.length + ' 页 · 共 ' + library.manifest.total + ' 张谱面');
+    }
     document.documentElement.style.setProperty('--accent', m.color);
     $('#hudTitle').textContent = m.title;
-    $('#hudDiff').textContent = m.diff + ' Lv.' + m.level;
+    const hudLevel = m.level == null ? m.diff : m.diff + ' Lv.' + m.level;
+    $('#hudDiff').textContent = hudLevel;
 
     S.trackId = id;
     S.chart = null;
@@ -191,6 +260,22 @@
         if (round !== S.round) return;
         chart = window.PhiJSON.parse(assets[0], m);
         file = assets[1];
+      } else if (community) {
+        S.load = new AbortController();
+        const signal = S.load.signal;
+        const progress = label => (i,total) => { if (!signal.aborted) $('#hudDiff').textContent = label + ' · ' + i + '/' + total; };
+        const raw = await window.PhiCommunity.readAsset(community.chart, 24*1024*1024, signal, progress('载入谱面'));
+        const source = await raw.text();
+        if (round !== S.round) return;
+        chart = (community.format === 'pec' ? window.PhiPEC : window.PhiJSON).parse(source, m);
+        m.bpm = chart.meta.bpm;
+        file = await window.PhiCommunity.readAsset(community.audio, 64*1024*1024, signal, progress('载入音乐'));
+        if (round !== S.round) return;
+        $('#hudDiff').textContent = '正在解码音乐';
+      } else if(local && local.chartFile){
+        const source=await local.chartFile.text();
+        if(round!==S.round) return;
+        chart=(local.format==='pec'?window.PhiPEC:window.PhiJSON).parse(source,m);
       } else chart = local ? local.chart : CH.make(id);
       S.chart = new E.Chart(chart);
       if (file) {
@@ -202,7 +287,7 @@
         S.audio.startTrack('neon', { bpm: m.bpm, bars: Math.max(1, Math.ceil(S.chart.duration * m.bpm / 240)), beatsPerBar: 4 });
       } else S.audio.startTrack(id);
       S.load = null;
-      $('#hudDiff').textContent = m.diff + ' Lv.' + m.level;
+      $('#hudDiff').textContent = hudLevel;
       S.state = 'playing';
       if (document.hidden) { S.hiddenPause = true; S.audio.pause(); }
       S.lastWall = performance.now();
@@ -210,7 +295,8 @@
     } catch (err) {
       if (round !== S.round) return;
       backToMenu();
-      window.alert('无法开始演奏：' + err.message);
+      if (community) libraryMessage(community.title + '：' + err.message, () => startTrack(id));
+      else window.alert('无法开始演奏：' + err.message);
     }
   }
 
@@ -450,6 +536,14 @@
 
   /* ---------- 按钮 ---------- */
   function bindButtons() {
+    $('#communityLibrary').addEventListener('toggle', function () {
+      if (this.open) {
+        if (library.rendered < 0) loadCommunityPage(library.page);
+      } else if (library.request) library.request.abort();
+    });
+    $('#communityPrev').addEventListener('click', () => loadCommunityPage(library.page-1));
+    $('#communityNext').addEventListener('click', () => loadCommunityPage(library.page+1));
+    $('#communityRetry').addEventListener('click', () => { if (library.retry) library.retry(); });
     let muted = false;
     try { muted = localStorage.getItem('phiweb.muted') === '1'; } catch (_) {}
     function syncMute() {
@@ -491,6 +585,34 @@
       backToMenu();
     });
     const importButton = $('#importLocalFilesButton');
+    const folderInput=$('#importPhiraFolder'), folderButton=$('#importPhiraFolderButton');
+    if('webkitdirectory' in folderInput){
+      folderButton.addEventListener('click',()=>folderInput.click());
+      folderInput.addEventListener('change',async ()=>{
+        const files=Array.from(folderInput.files||[]);
+        folderInput.value='';
+        if(!files.length) return;
+        folderButton.disabled=true;
+        $('#extraTracks').open=true;
+        const status=$('#folderStatus'), failed=$('#folderSkipped'), reasons=$('ul',failed);
+        status.hidden=false; failed.hidden=true; reasons.replaceChildren();
+        status.textContent='正在检查目录…';
+        try {
+          const {tracks,skipped}=await window.PhiFolder.scan(files,{pec:window.PhiPEC,json:window.PhiJSON},
+            (ok,no)=>{status.textContent='正在检查目录：可用 '+ok+'，跳过 '+no;});
+          const known=new Set(S.importedTracks.map(t=>t.id));
+          const added=tracks.filter(t=>!known.has(t.id));
+          for(const track of added) S.importedTracks.push(track);
+          status.textContent='已添加 '+added.length+' 张谱面 · 已存在 '+(tracks.length-added.length)+' 张 · 跳过 '+skipped.length+' 个谱包';
+          for(const {folder,reason} of skipped){
+            const li=document.createElement('li'); li.textContent=folder+'：'+reason; reasons.append(li);
+          }
+          failed.hidden=!skipped.length;
+          buildMenu();
+        } catch(err){status.textContent=err.message;}
+        finally {folderButton.disabled=false;}
+      });
+    }else {folderButton.hidden=true;folderInput.hidden=true;}
     const importInput = $('#importLocalFiles');
     if (importButton && importInput && window.PhiPEC) {
       importButton.addEventListener('click', function () { importInput.click(); });
