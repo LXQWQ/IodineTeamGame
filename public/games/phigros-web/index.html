@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Phigros Web · 碘队游戏</title>
-<meta name="description" content="Phigros 非官方网页复刻，收录 Glaciaxion 的 EZ、HD、IN 三档，可导入本地 JSON v3 与 PEC 谱面。">
+<meta name="description" content="Phigros 非官方网页复刻，收录 Glaciaxion 的 EZ、HD、IN 三档，可导入本地 JSON v3、RPE 与 PEC 谱面。">
 <link rel="stylesheet" href="./style.css">
 </head>
 <body>
@@ -22,12 +22,15 @@
           </div>
         </div>
         <div class="menu-import">
+          <label for="rendererMode">渲染器</label>
+          <select id="rendererMode" name="rendererMode"><option value="phira">V2 · Phira</option><option value="classic">V1 · 经典</option></select>
+          <span id="rendererStatus" role="status"></span>
           <button type="button" class="import-btn mute-toggle" aria-pressed="false">静音：关</button>
           <button id="importLocalFilesButton" class="import-btn" type="button">导入本地谱面</button>
           <input id="importLocalFiles" type="file" accept=".json,.pec,.txt,.ogg,.mp3,.wav,.m4a,.flac,audio/*" multiple>
           <button id="importPhiraFolderButton" class="import-btn" type="button">导入 Phira 下载目录</button>
           <input id="importPhiraFolder" type="file" webkitdirectory multiple>
-          <span>JSON v3 / PEC · 可附音频</span>
+          <span>JSON v3 / RPE 160（部分视觉效果简化）/ PEC · 可附音频</span>
         </div>
       </header>
 
@@ -130,8 +133,11 @@
 <script src="./audio.js"></script>
 <script src="./charts.js"></script>
 <script src="./render.js"></script>
+<script src="./phira-render.js"></script>
 <script src="./pec.js"></script>
 <script src="./phi-json.js"></script>
+<script src="./rpe.js"></script>
+<script src="./chart-format.js"></script>
 <script src="./community.js"></script>
 <script src="./phira-folder.js"></script>
 <script src="./live-pack.js"></script>

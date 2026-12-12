@@ -1,6 +1,7 @@
 /* Read bounded Phira ZIPs in memory; never extract archive paths to disk. */
 (function (root) {
   'use strict';
+  const formats = root.PhiChartFormat || (typeof require === 'function' && require('./chart-format.js'));
   const MiB = 1024 * 1024, maxPack = 32 * MiB;
   const utf8 = new TextDecoder('utf-8', { fatal: true });
   const bad = message => { throw new Error(message); };
@@ -144,31 +145,26 @@
       ? manifest(utf8.decode(await take(bytes, files.get(info), 65536, signal))) : {};
     if (hints.offset && Number(hints.offset) !== 0) bad('暂不支持谱包额外音频偏移');
     function find(key, pattern) {
-      const candidates = names.filter(n => pattern.test(n) &&
-        !/(?:^|\/)(?:info|metadata|readme|settings|config|tips|license)\./i.test(n));
+      const candidates = names.filter(n => pattern.test(n));
       if (hints[key]) {
         const rel = cleanPath(hints[key].replace(/^\.([/\\])/, ''));
         const path = info.slice(0, info.lastIndexOf('/') + 1) + rel;
-        if (candidates.includes(path)) return files.get(path);
+        if (candidates.includes(path)) return [path];
         bad('找不到受支持的 ' + key + ' 文件');
       }
-      if (candidates.length !== 1) bad(key + ' 文件缺失或有多个候选');
-      return files.get(candidates[0]);
+      return candidates;
     }
-    const source = utf8.decode(await take(bytes, find('chart', /\.(pec|json|txt)$/i), 8 * MiB, signal)).trimStart();
-    const format = source.startsWith('{') ? 'json' : 'pec';
-    if (format === 'json') {
-      const data = JSON.parse(source);
-      if (data.META?.RPEVersion != null || (Array.isArray(data.judgeLineList) &&
-          data.judgeLineList.some(line => line && Array.isArray(line.eventLayers)))) bad('暂不支持 RPE 谱面，可下载原包');
-      if (data.formatVersion !== 3) bad('仅支持 Phigros JSON v3 或 PEC，可下载原包');
-    } else if (!/^bp\s/m.test(source)) bad('无法识别 PEC 谱面，可下载原包');
+    const choice = await formats.select(find('chart', /\.(pec|json|txt)$/i),
+      async name => utf8.decode(await take(bytes, files.get(name), 8 * MiB, signal)), name => files.get(name).unpacked);
+    const format = choice.format;
     check(signal);
-    const chart = (format === 'pec' ? root.PhiPEC : root.PhiJSON).parse(source, {
+    const chart = formats.parse(choice, {
       title: hints.name || 'Phira', artist: hints.composer || 'Phira', diff: hints.level || format.toUpperCase()
     });
     if (!chart.lines.some(l => l.notes.length)) bad('谱面没有可演奏音符');
-    const sound = await take(bytes, find('music', /\.(ogg|opus|mp3|wav|m4a|flac)$/i), 16 * MiB, signal);
+    const music = find('music', /\.(ogg|opus|mp3|wav|m4a|flac)$/i);
+    if (music.length !== 1) bad('music 文件缺失或有多个候选');
+    const sound = await take(bytes, files.get(music[0]), 16 * MiB, signal);
     check(signal);
     return { chart, format, audio: new Blob([sound], { type: audioType(sound) }) };
   }

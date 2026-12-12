@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { crc32, deflateRawSync } = require('node:zlib');
 require('./pec.js');
+require('./rpe.js');
 globalThis.PhiJSON = require('./phi-json.js');
 const { readResponse } = require('./live-pack.js');
 
@@ -44,9 +45,16 @@ async function main() {
     bpm: 120, notesAbove: [{ type: 1, time: 16, positionX: 0, holdTime: 0, speed: 1 }],
     notesBelow: [], speedEvents: [], judgeLineMoveEvents: [], judgeLineRotateEvents: [], judgeLineDisappearEvents: []
   }] };
-  const json = await test([['native.json', JSON.stringify(native), { stored: true }], audio]);
+  const json = await test([['info.json','{"chart":"native.json"}'],['native.json', JSON.stringify(native), { stored: true }], audio]);
   assert.equal(json.format, 'json'); assert.equal(noteCount(json.chart), 1);
+  const rpe = {META:{RPEVersion:160}, BPMList:[{startTime:[0,0,1],bpm:120}],
+    judgeLineList:[{eventLayers:[], notes:[{type:1,positionX:0,startTime:[2,0,1]}]}]};
+  const liveRpe = await test([['info.json','{"name":"metadata"}'],['song.json',JSON.stringify(rpe)],audio]);
+  assert.equal(liveRpe.format,'rpe'); assert.equal(noteCount(liveRpe.chart),1);
+  assert.equal(liveRpe.chart.lines[0].notes[0].time,1);
   await assert.rejects(test([['c.json', '{"META":{"RPEVersion":140}}'], audio]), /RPE/);
+  await assert.rejects(test([['old.json','{"formatVersion":1}'],audio]),/formatVersion=1/);
+  await assert.rejects(test([['info.json','{"composer":"metadata"}'],audio]),/元数据/);
   await assert.rejects(test([chart, ['folder/b.pec', pec], audio]), /候选/);
   await assert.rejects(test([chart, chart, audio]), /重复/);
   await assert.rejects(test([chart, audio, ['../file', 'x']]), /路径/);

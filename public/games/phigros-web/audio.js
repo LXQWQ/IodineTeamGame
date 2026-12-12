@@ -509,6 +509,31 @@
   };
 
   /* ---------- 打击音效（打 Note 时）---------- */
+  AudioEngine.prototype.preparePhiraSounds = function () {
+    if (!this.ctx || this.phiraLoading) return;
+    const context = this.ctx;
+    this.phiraSounds = Object.create(null);
+    this.phiraLoading = (async () => {
+      for (const name of ['click','drag','flick']) {
+        try {
+          const response = await fetch('./skins/phira-0.8.3/' + name + '.ogg');
+          if (response.ok) this.phiraSounds[name] = await context.decodeAudioData(await response.arrayBuffer());
+        } catch (_) { /* Synthesized hits remain available if decoding fails. */ }
+      }
+    })();
+  };
+
+  AudioEngine.prototype.phiraHit = function (type) {
+    const buffer = this.phiraSounds && this.phiraSounds[type===2?'drag':type===4?'flick':'click'];
+    if (!buffer || !this.sfxGain || this.paused) return false;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(this.sfxGain);
+    source.onended = () => source.disconnect();
+    source.start();
+    return true;
+  };
+
   AudioEngine.prototype.sfx = function (kind) {
     const ctx = this.ctx;
     if (!ctx || !this.sfxGain || this.paused) return;

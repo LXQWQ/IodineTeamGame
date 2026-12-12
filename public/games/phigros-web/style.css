@@ -489,3 +489,111 @@ html, body {
   .hud { padding: 10px 12px; }
   .hud-btn { font-size: 11px; padding: 5px 10px; }
 }
+
+@font-face {
+  font-family: PhiGameDisplay;
+  src: url("./skins/phira-0.8.3/phigros.ttf") format("truetype");
+  font-display: swap;
+}
+
+html[data-renderer="phira"] #rendererMode {
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid #8c9197;
+  border-radius: 3px;
+  background: #1a1d21;
+  color: #fff;
+  font: inherit;
+}
+html[data-renderer="phira"] #screen-game .hud {
+  --hud-left: max(12px, env(safe-area-inset-left));
+  --hud-right: max(12px, env(safe-area-inset-right));
+  padding: 0;
+}
+html[data-renderer="phira"] .hud-left {
+  left: var(--hud-left);
+  right: var(--hud-right);
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  align-items: end;
+  gap: 16px;
+}
+html[data-renderer="phira"] .hud-title,
+html[data-renderer="phira"] .hud-diff {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+  font: 18px/1.25 PhiGameDisplay, system-ui, sans-serif;
+  letter-spacing: 0;
+  text-shadow: 0 1px 4px #000;
+}
+html[data-renderer="phira"] .hud-diff { text-align: right; }
+html[data-renderer="phira"] #screen-game .hud-right {
+  position: absolute;
+  left: var(--hud-left);
+  top: max(8px, env(safe-area-inset-top));
+  max-width: calc(62% - var(--hud-left));
+  flex-wrap: wrap;
+  gap: 4px;
+  pointer-events: none;
+}
+html[data-renderer="phira"] #screen-game .hud-btn {
+  min-height: 36px;
+  padding: 4px 7px;
+  border-radius: 3px;
+  color: white;
+  letter-spacing: 0;
+  pointer-events: auto;
+}
+html[data-renderer="phira"] #screen-game #btnPause {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  font-size: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+html[data-renderer="phira"] #btnPause::before {
+  display: inline-block;
+  content: "";
+  width: 16px;
+  height: 20px;
+  box-sizing: border-box;
+  border-inline: 5px solid white;
+  filter: drop-shadow(0 1px 2px #000);
+}
+html[data-renderer="phira"] .pause-actions .btn::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 7px;
+  width: 20px;
+  height: 20px;
+  background: center / contain no-repeat;
+}
+html[data-renderer="phira"] #btnResume::before { background-image: url("./skins/phira-0.8.3/resume.png"); }
+html[data-renderer="phira"] #btnRestart::before { background-image: url("./skins/phira-0.8.3/retry.png"); }
+html[data-renderer="phira"] #btnMenu::before { background-image: url("./skins/phira-0.8.3/back.png"); }
+html[data-renderer="phira"] #screen-result {
+  background: linear-gradient(#11161bd1, #11161be8), url("./skins/phira-0.8.3/background.jpg") center / cover;
+}
+html[data-renderer="phira"] .result-box { border-radius: 4px; margin-block: auto; }
+html[data-renderer="phira"] .rs-rank > img {
+  display: block;
+  width: 110px;
+  height: 85px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+html[data-renderer="phira"] .rs-score { font-family: PhiGameDisplay, system-ui, sans-serif; letter-spacing: 0; }
+@media (max-width: 640px) {
+  html[data-renderer="phira"] .hud-title, html[data-renderer="phira"] .hud-diff { font-size: 14px; }
+  html[data-renderer="phira"] #screen-game .hud-right { max-width: calc(48% - var(--hud-left)); }
+  html[data-renderer="phira"] .pause-actions .btn { min-height: 44px; }
+}

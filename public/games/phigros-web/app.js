@@ -14,6 +14,9 @@
   const $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
   const STORE_KEY = 'phiweb.scores.v1';
+  const RENDER_KEY = 'phiweb.renderer.v1';
+  let rendererMode = 'phira';
+  try { if (localStorage.getItem(RENDER_KEY) === 'classic') rendererMode = 'classic'; } catch (_) {}
 
   const S = {
     state: 'menu',        // menu | playing | paused | result
@@ -312,7 +315,9 @@
     S.state = 'loading';
     show('game');
     $('#hudDiff').textContent = m.diff + ' · 载入中';
-    if (!S.render) S.render = new R.Render($('#game'));
+    const phira = rendererMode === 'phira' && window.PhiPhiraRender;
+    if (document.documentElement.setAttribute) document.documentElement.setAttribute('data-renderer',phira ? 'phira' : 'classic');
+    S.render = phira ? new phira.Render($('#game')) : new R.Render($('#game'));
     S.render.resize();
     S.render.particles.length = 0;
     S.render.rings.length = 0;
@@ -322,6 +327,17 @@
     S.audio = A.engine;
     try {
       if (!S.audio.ensure()) throw new Error('当前浏览器不支持 Web Audio');
+      if (phira) {
+        S.audio.preparePhiraSounds?.();
+        try { await phira.ready(); } catch (_) {
+          if (round !== S.round) return;
+          S.render = new R.Render($('#game'));
+          document.documentElement.setAttribute('data-renderer','classic');
+          const notice = $('#rendererStatus');
+          if (notice) notice.textContent = 'Phira 贴图未加载，本局使用经典版。';
+        }
+        if (round !== S.round) return;
+      }
       let chart, file = local && local.audioFile;
       if (key) {
         S.load = new AbortController();
@@ -357,7 +373,7 @@
       } else if(local && local.chartFile){
         const source=await local.chartFile.text();
         if(round!==S.round) return;
-        chart=(local.format==='pec'?window.PhiPEC:window.PhiJSON).parse(source,m);
+        chart=window.PhiChartFormat.parse({source,format:local.format},m);
       } else chart = local ? local.chart : CH.make(id);
       S.chart = new E.Chart(chart);
       if (file) {
@@ -426,7 +442,7 @@
       rn.drawNotes(S.chart, t, S.meta);
       rn.updateFx(dts);
       rn.drawFx();
-      rn.drawHud(S.chart.combo, rn.judgeText, S.score);
+      rn.drawHud(S.chart.combo, rn.judgeText, S.score, {auto:S.auto,chart:S.chart,t,meta:S.meta});
     } else {
       // READY 倒计时
       const ctx = rn.ctx, w = rn.w, h = rn.h;
@@ -448,7 +464,7 @@
       ctx.save();
       ctx.fillStyle = 'rgba(255,255,255,0.10)';
       ctx.fillRect(0, 0, rn.w, 3);
-      ctx.fillStyle = S.meta.color;
+      ctx.fillStyle = rendererMode === 'phira' ? '#f4f4f4' : S.meta.color;
       ctx.fillRect(0, 0, rn.w * k, 3);
       ctx.restore();
     }
@@ -477,7 +493,10 @@
       rn.judgeText = { text: st.text, t: 0, color: st.color };
       if (ev.grade === 'perfect' || ev.grade === 'good') rn.comboPop = 1;
 
-      if (S.audio && S.audio.sfx) {
+      const skinnedHit = (ev.grade === 'perfect' || ev.grade === 'good') &&
+        window.PhiPhiraRender && rn instanceof window.PhiPhiraRender.Render &&
+        S.audio?.phiraHit?.(n.type);
+      if (!skinnedHit && S.audio && S.audio.sfx) {
         if (ev.grade === 'perfect') S.audio.sfx('perfect');
         else if (ev.grade === 'good') S.audio.sfx('tap');
         else if (ev.grade === 'miss') S.audio.sfx('miss');
@@ -520,6 +539,16 @@
       '</div>';
 
     $('.rs-title', box).textContent = m.title;
+    if (rendererMode === 'phira') {
+      const tier = res.allPerfect ? 'phi' : res.fullCombo ? 'FC' : res.rank;
+      if (['phi','FC','V','S','A','B','C','F'].includes(tier)) {
+        const img = document.createElement('img');
+        img.alt = tier;
+        const parent = $('.rs-rank',box);
+        img.onload = () => { if (parent.isConnected && S.state === 'result') parent.replaceChildren(img); };
+        img.src = './skins/phira-0.8.3/rank/' + tier + '.png';
+      }
+    }
     $('.rs-detail', box).textContent = m.diff + (S.usedAuto ? ' · AUTO（不计纪录）' : '');
     $('#rsBack').addEventListener('click', backToMenu);
     $('#rsRetry').addEventListener('click', function () { startTrack(S.trackId); });
@@ -694,7 +723,7 @@
         status.hidden=false; failed.hidden=true; reasons.replaceChildren();
         status.textContent='正在检查目录…';
         try {
-          const {tracks,skipped}=await window.PhiFolder.scan(files,{pec:window.PhiPEC,json:window.PhiJSON},
+          const {tracks,skipped}=await window.PhiFolder.scan(files,undefined,
             (ok,no)=>{status.textContent='正在检查目录：可用 '+ok+'，跳过 '+no;});
           const known=new Set(S.importedTracks.map(t=>t.id));
           const added=tracks.filter(t=>!known.has(t.id));
@@ -710,22 +739,23 @@
       });
     }else {folderButton.hidden=true;folderInput.hidden=true;}
     const importInput = $('#importLocalFiles');
-    if (importButton && importInput && window.PhiPEC) {
+    if (importButton && importInput && window.PhiChartFormat) {
       importButton.addEventListener('click', function () { importInput.click(); });
       importInput.addEventListener('change', async function () {
         const files = Array.prototype.slice.call(importInput.files || []);
         importInput.value = '';
-        const chartFile = files.find(function (file) { return /\.(pec|txt|json)$/i.test(file.name); });
-        const audioFile = files.find(function (file) { return /\.(ogg|mp3|wav|m4a|flac)$/i.test(file.name); });
-        if (!chartFile) {
-          window.alert('请选择 JSON v3 或 PEC 谱面；可同时选择本地音频。');
-          return;
-        }
-        const title = chartFile.name.replace(/\.(pec|txt|json)$/i, '');
-        const json = /\.json$/i.test(chartFile.name);
-        const format = json ? 'JSON v3' : 'PEC';
+        if (!files.length) return;
         try {
-          const chart = (json ? window.PhiJSON : window.PhiPEC).parse(await chartFile.text(), { title: title, artist: '本地谱面' });
+          const charts = files.filter(f => /\.(pec|txt|json)$/i.test(f.name));
+          const byName = new Map(charts.map(f => [f.name, f]));
+          if (byName.size !== charts.length) throw Error('有多个同名谱面候选，请只选择一张谱面');
+          const choice = await window.PhiChartFormat.select([...byName.keys()],
+            name => byName.get(name).text(), name => byName.get(name).size);
+          const audio = files.filter(f => /\.(ogg|opus|mp3|wav|m4a|flac)$/i.test(f.name));
+          if (audio.length > 1) throw Error('请选择一份与谱面对应的音频');
+          const audioFile = audio[0], format = window.PhiChartFormat.labels[choice.format];
+          const title = choice.name.replace(/\.(pec|txt|json)$/i, '');
+          const chart = window.PhiChartFormat.parse(choice, { title, artist: '本地谱面' });
           const colorIndex = S.importedTracks.length % 3;
           const colors = ['#4ff0ff', '#ff5fd2', '#ffd166'];
           const id = 'pec-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
@@ -752,6 +782,20 @@
 
   /* ---------- 启动 ---------- */
   function boot() {
+    const selector = $('#rendererMode');
+    if (selector) {
+      const applyMode = () => {
+        if (document.documentElement.setAttribute) document.documentElement.setAttribute('data-renderer',rendererMode);
+        selector.value = rendererMode;
+      };
+      applyMode();
+      selector.addEventListener('change', () => {
+        rendererMode = selector.value === 'classic' ? 'classic' : 'phira';
+        try { localStorage.setItem(RENDER_KEY,rendererMode); } catch (_) {}
+        applyMode();
+        const notice = $('#rendererStatus'); if (notice) notice.textContent = '';
+      });
+    }
     buildMenu();
     bindInput();
     bindButtons();

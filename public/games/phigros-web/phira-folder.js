@@ -1,6 +1,7 @@
 /* Offline import of unpacked Phira chart directories. */
 (function(root) {
   'use strict';
+  const formats = root.PhiChartFormat || (typeof require === 'function' && require('./chart-format.js'));
   const music = /\.(ogg|opus|mp3|wav|m4a|flac)$/i;
   const chartName = /\.(pec|txt|json)$/i;
   const leaf = p => p.slice(p.lastIndexOf('/')+1);
@@ -36,7 +37,7 @@
     }
     for (const [folder,paths] of groups) {
       const info=paths.find(p=>/^info\.ya?ml$/i.test(leaf(p)));
-      const charts=paths.filter(p=>chartName.test(p) && !/^(info|metadata|readme|settings|config|tips|license)\./i.test(leaf(p)));
+      const charts=paths.filter(p=>chartName.test(p));
       const tunes=paths.filter(p=>music.test(p));
       if (!info && (!charts.length || !tunes.length)) continue;
       try {
@@ -52,20 +53,15 @@
           if(!safe(rel) || !paths.includes(folder+'/'+rel)) throw Error('找不到 '+key+' 指定的文件：'+data[key]);
           return folder+'/'+rel;
         };
-        const cp=resolve('chart',charts), ap=resolve('music',tunes);
+        const choice=await formats.select(data.chart?[resolve('chart',charts)]:charts,
+          p=>map.get(p).text(),p=>map.get(p).size);
+        const cp=choice.name, fmt=choice.format, ap=resolve('music',tunes);
         const chartFile=map.get(cp),audioFile=map.get(ap);
         if(chartFile.size>8*1024*1024 || !chartFile.size) throw Error('谱面为空或超过 8 MiB');
         if(!audioFile.size || audioFile.size>64*1024*1024) throw Error('音频为空或超过 64 MiB');
-        const source=(await chartFile.text()).trimStart();
-        const fmt=source.startsWith('{')?'json':'pec';
-        if(fmt==='json'){
-          const native=JSON.parse(source);
-          if(native.META?.RPEVersion || native.judgeLineList?.some(l=>l && Array.isArray(l.eventLayers))) throw Error('暂不支持 RPE 谱面');
-          if(native.formatVersion!==3) throw Error('仅支持 Phigros JSON v3 或 PEC');
-        } else if(!/^bp\s/m.test(source)) throw Error('无法识别为 PEC 或 JSON v3');
         const meta={title:data.name||leaf(folder),artist:data.composer||'本地曲目',diff:data.level || fmt.toUpperCase(),
           level:'—',color:'#e2c788'};
-        const parsed=parsers[fmt].parse(source,meta), notes=parsed.lines.reduce((n,line)=>n+line.notes.length,0);
+        const parsed=formats.parse(choice,meta,parsers), notes=parsed.lines.reduce((n,line)=>n+line.notes.length,0);
         if(!notes) throw Error('谱面没有可演奏音符');
         meta.bpm=parsed.meta.bpm;meta.desc=notes+' 个音符'+(data.charter?' · 谱师：'+data.charter:'');
         const stamp=f=>f.size+':'+f.lastModified;

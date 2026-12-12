@@ -14,7 +14,7 @@ test('offline scan: grouped metadata paths, content sniff, duplicates, unsupport
     file('12/info.yml','chart: ../10/data/chart.json\nmusic: tune.ogg'),file('12/tune.ogg','n'),
     file('13/r.json','{"META":{"RPEVersion":150}}'),file('13/m.ogg','n'),
     file('14/info.yml','chart: missing.pec\nmusic: tune.ogg'),file('14/tune.ogg','n'),
-    file('docs/readme.txt','n')];
+    file('docs/readme.txt','n'),file('11/random.json','{"illustration":"image.png"}')];
   const a=await scan(files,parsers);
   assert.equal(a.tracks.length,2,JSON.stringify(a.skipped));
   assert.equal(a.tracks[0].meta.title,'A');assert.equal(a.tracks[0].audioFile,files[2]);
