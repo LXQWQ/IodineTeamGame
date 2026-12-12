@@ -2,14 +2,18 @@
 (function (root) {
   'use strict';
   const labels = {json: 'JSON v3', rpe: 'RPE', pec: 'PEC'};
-  function inspect(text, name = '') {
+  const maxChartBytes = 16 * 1024 * 1024, maxCandidateBytes = 32 * 1024 * 1024;
+  function inspect(text, name = '', keepDocument = false) {
     const source = text.trimStart(), leaf = name.split(/[\\/]/).pop();
     if (source.startsWith('{') || source.startsWith('[')) {
       let data;
       try { data = JSON.parse(source); }
       catch (_) { return {error: 'JSON 语法错误'}; }
       if (data && typeof data === 'object' && !Array.isArray(data)) {
-        if (data.META && Object.hasOwn(data.META, 'RPEVersion')) return {format: 'rpe'};
+        if (data.META && (Object.hasOwn(data.META, 'RPEVersion') ||
+            (!Object.hasOwn(data, 'formatVersion') && Array.isArray(data.BPMList) && Array.isArray(data.judgeLineList)))) {
+          return keepDocument ? {format:'rpe', document:data} : {format:'rpe'};
+        }
         if (Object.hasOwn(data, 'formatVersion')) {
           if (data.formatVersion === 3) return {format: 'json'};
           return {unsupported: true, error: '不支持 Phigros JSON formatVersion=' +
@@ -29,13 +33,17 @@
   async function select(entries, read, size = () => 0) {
     if (!entries.length) throw Error('请选择一张 JSON v3、RPE 或 PEC 谱面');
     if (entries.length > 64) throw Error('谱面候选文件超过 64 个，请指定一个谱面文件');
-    let firstError, match, total = 0;
+    let total = 0;
     for (const name of entries) {
       const n = size(name);
-      if (n > 8 * 1024 * 1024 || (total += n) > 32 * 1024 * 1024)
-        throw Error('谱面候选文件过大（单文件 8 MiB，合计 32 MiB）');
+      if (!Number.isSafeInteger(n) || n < 0 || n > maxChartBytes || (total += n) > maxCandidateBytes)
+        throw Error('谱面候选文件过大（单文件 16 MiB，合计 32 MiB）');
+    }
+    let firstError, match;
+    for (const name of entries) {
       const source = await read(name);
-      const result = inspect(source, name);
+      // Reuse the main RPE chart's JSON tree instead of parsing a large document twice.
+      const result = inspect(source, name, entries.length === 1);
       if (!result.format && !result.unsupported) {
         firstError ??= name + '：' + result.error;
         continue;
@@ -58,7 +66,8 @@
     const parser = parsers[selected.format];
     if (!parser) throw Error(labels[selected.format] + ' 解析器未加载，请刷新页面重试');
     const delta = packageOffset(meta?.packageOffset);
-    const chart = parser.parse(selected.source.trimStart(), meta);
+    const chart = selected.format === 'rpe' && selected.document && parser.parseDocument
+      ? parser.parseDocument(selected.document, meta) : parser.parse(selected.source.trimStart(), meta);
     if (!delta) return chart;
     // Phira game.rs: chart time = music time - (chart.offset + info.offset).
     // The format parsers already account for chart.offset. Shift timestamps,
@@ -76,7 +85,7 @@
     chart.duration = Math.max(0, chart.duration + delta);
     return chart;
   }
-  const api = {inspect, select, parse, labels, packageOffset};
+  const api = {inspect, select, parse, labels, packageOffset, maxChartBytes};
   root.PhiChartFormat = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window === 'undefined' ? globalThis : window);

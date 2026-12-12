@@ -23,6 +23,12 @@ test('offline scan: grouped metadata paths, content sniff, duplicates, unsupport
   assert.equal(a.skipped.length,3);assert(a.skipped.find(x=>x.reason.includes('RPE')));
   assert.deepEqual(a.tracks.map(t=>t.id),(await scan(files,parsers)).tracks.map(t=>t.id));
 });
+test('a selected >8 MiB folder chart skips unrelated members',async()=>{
+  const large=file('p/c.json',JSON.stringify(native).padEnd(8*1024*1024+1));
+  const skip=file('p/extra.json','{}');skip.text=()=>assert.fail('unselected file');
+  const a=await scan([file('p/info.yml','chart: c.json\nmusic: m.ogg'),large,skip,file('p/m.ogg','x')],parsers);
+  assert.deepEqual(a.skipped,[]);assert.equal(a.tracks[0].chartFile,large);
+});
 
 test('folder replay applies RPE milliseconds and package seconds exactly once',async()=>{
   const formats=require('./chart-format.js'), rpe=require('./rpe.js');

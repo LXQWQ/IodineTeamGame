@@ -2,6 +2,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script>
+if (location.origin === 'http://iodineteam.org') {
+  location.replace('https://iodineteam.org' + location.pathname + location.search + location.hash);
+}
+</script>
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.phira.cn https://phira.5wyxi.com https://phira-cdn.5wyxi.com https://phicom.iodineteam.org https://phicom.iteamgame.dpdns.org">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Phigros Web · 碘队游戏</title>
@@ -31,7 +36,7 @@
           <input id="importLocalFiles" type="file" accept=".json,.pec,.txt,.ogg,.mp3,.wav,.m4a,.flac,audio/*" multiple>
           <button id="importPhiraFolderButton" class="import-btn" type="button">导入 Phira 下载目录</button>
           <input id="importPhiraFolder" type="file" webkitdirectory multiple>
-          <span>JSON v3 / RPE 160（部分视觉效果简化）/ PEC · 可附音频</span>
+          <span>JSON v3 / RPE（部分视觉效果简化）/ PEC · 可附音频</span>
         </div>
       </header>
 
@@ -66,6 +71,16 @@
           </div>
         </div>
         <div id="liveTracks"></div>
+      </details>
+      <details id="cachedLibrary">
+        <summary>已缓存谱面</summary>
+        <div class="library-head"><span id="cachedStatus" role="status"></span></div>
+        <div id="cachedTracks"></div>
+        <div class="library-controls cache-controls">
+          <button type="button" id="keepStorage">申请长期保留</button>
+          <button type="button" id="clearImages">清除资源缓存</button>
+        </div>
+        <span id="cacheNotice" role="status"></span>
       </details>
       <details id="communityLibrary">
         <summary>社区谱面 · 站内曲库</summary>
@@ -144,6 +159,7 @@
 <script src="./phira-folder.js"></script>
 <script src="./live-pack.js"></script>
 <script src="./live-routes.js"></script>
+<script src="./chart-cache.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

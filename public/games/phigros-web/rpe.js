@@ -1,4 +1,4 @@
-/* RPE 160/170 base gameplay -> the browser player's chart definition. */
+/* RPE base gameplay -> the browser player's chart definition. */
 (function (root) {
   'use strict';
   const types = [0, 1, 3, 4, 2]; // RPE: tap, hold, flick, drag
@@ -12,6 +12,7 @@
     if (!Array.isArray(value)) fail(label + ' 必须是数组');
     return value;
   }
+  const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   function beat(t) {
     if (!Array.isArray(t) || t.length !== 3 || !t.every(Number.isSafeInteger) || t[2] <= 0) fail('无效的拍点（应为 [整拍, 分子, 正分母]）');
     return t[0] + t[1] / t[2];
@@ -79,13 +80,20 @@
   function parse(text, metadata) {
     let chart;
     try { chart = JSON.parse(text.replace(/^\uFEFF/, '')); } catch (_) { fail('不是有效的 JSON 文本'); }
+    return parseDocument(chart, metadata);
+  }
+  function parseDocument(chart, metadata) {
     const m = chart?.META;
-    if (![160, 170].includes(m?.RPEVersion)) fail('不支持的 RPEVersion：' + (m?.RPEVersion ?? '缺失') + '（目前支持 160、170）');
+    if (!record(m)) fail('缺少有效的 META 对象');
+    // Phira accepts an integer or its string representation, and uses 160 if absent.
+    const raw = Object.hasOwn(m, 'RPEVersion') ? m.RPEVersion : 160;
+    const version = typeof raw === 'string' && /^[0-9]+$/.test(raw) ? Number(raw) : raw;
+    if (!Number.isSafeInteger(version) || version <= 0) fail('META.RPEVersion 必须是正整数');
     const offset = num(m.offset ?? 0, 'META.offset') / 1000;
     const timer = clock(chart.BPMList, offset), warn = new Set();
     let total = 0, duration = Math.max(0, num(m.duration ?? 0, 'META.duration'));
     const lines = array(chart.judgeLineList, 'judgeLineList').map((line, index) => {
-      if (!line || typeof line !== 'object') fail('判定线 ' + index + ' 无效');
+      if (!record(line)) fail('judgeLineList[' + index + '] 必须是对象');
       if ((line.bpmfactor ?? 1) !== 1) fail('暂不支持判定线 bpmfactor ≠ 1');
       if (line.father != null && line.father !== -1) warn.add('父子判定线仅播放本线运动，不继承父线变换。');
       if ((line.Texture && line.Texture !== 'line.png') || Object.entries(line.extended ?? {}).some(([k, v]) =>
@@ -113,7 +121,7 @@
       }
       duration = Math.max(duration, lastNote);
       total += notes.length;
-      const layers = array(line.eventLayers, 'eventLayers').filter(l => l != null);
+      const layers = array(line.eventLayers, 'judgeLineList[' + index + '].eventLayers').filter(l => l != null);
       if (layers.length > 32 || layers.some(l => typeof l !== 'object' || Array.isArray(l))) fail('事件层无效或超过 32 层');
       const channel = (key, scale, fallback = 0) => ({ layers: tracks(layers, key, timer.at, warn), fallback, scale });
       const end = lastNote + 1;
@@ -140,10 +148,10 @@
     });
     if (!total) fail('谱面没有可判定音符');
     return { meta: { title: m.name || 'RPE Chart', artist: m.composer || '', charter: m.charter || '',
-      level: m.level || '', ...metadata, source: 'RPE ' + m.RPEVersion, bpm: timer.bpm, offset },
+      level: m.level || '', ...metadata, source: 'RPE ' + version, bpm: timer.bpm, offset },
       duration, lines, warnings: Array.from(warn) };
   }
-  const api = { parse };
+  const api = { parse, parseDocument };
   root.PhiRPE = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

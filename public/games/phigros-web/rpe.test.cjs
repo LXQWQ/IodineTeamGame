@@ -36,9 +36,19 @@ test('simultaneous motion layers, alpha, rotation, step boundaries, and scroll a
   line.update(1.6); near(line.x, -1.2);
   assert.ok(line.floorAt(2) > line.floorAt(1));
 });
-test('reject malformed BPM, beats, holds, unknown chart versions and non-scoring charts', () => {
+test('compatible chart structure drives parsing, not an editor-version allowlist', () => {
+  for (const v of [130, 140, 150, '160', 170, 171, 220, undefined]) {
+    const x = fixture(); x.META.RPEVersion = v;
+    const def = load(x);
+    assert.equal(def.meta.source, 'RPE ' + (v ?? 160));
+    assert.equal(new Chart(def).total, 4);
+    delete x.judgeLineList[0].eventLayers;
+    assert.throws(() => load(x), /judgeLineList\[0\]\.eventLayers/);
+  }
+});
+test('reject malformed BPM, beats, holds, version values and non-scoring charts', () => {
   const invalid = edit => { const x = fixture(); edit(x); assert.throws(() => load(x), /RPE:/); };
-  invalid(x => x.META.RPEVersion = 171);
+  for (const v of [null, [], {}, -1, '1.2', 'abc']) invalid(x => x.META.RPEVersion = v);
   invalid(x => x.BPMList[0].bpm = 0);
   invalid(x => x.judgeLineList[0].notes[0].startTime = [1, 1, 0]);
   invalid(x => x.judgeLineList[0].notes[1].endTime = b(1));

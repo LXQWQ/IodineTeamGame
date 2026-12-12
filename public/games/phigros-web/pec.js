@@ -8,6 +8,7 @@
   const LINE_HALF_W = 1024;
   const LINE_HALF_H = 700;
   const BASE_SCROLL = 17.111;
+  const SCROLL_SCALE = 0.52 / BASE_SCROLL;
   const NOTE = { n1: 1, n2: 3, n3: 2, n4: 4 };
   const KNOWN = new Set(['bp', 'cp', 'cm', 'cd', 'cr', 'ca', 'cf', 'cv', 'n1', 'n2', 'n3', 'n4']);
 
@@ -55,9 +56,12 @@
   }
 
   function sampleStep(events, beat, fallback) {
-    let value = fallback;
-    for (let i = 0; i < events.length && events[i].beat <= beat; i++) value = events[i].value;
-    return value;
+    let lo = 0, hi = events.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (events[mid].beat <= beat) lo = mid + 1; else hi = mid;
+    }
+    return lo ? events[lo - 1].value : fallback;
   }
 
   function sampleLinear(events, beat, fallback) {
@@ -82,6 +86,7 @@
     let order = 0;
     let declaredVersion = null;
     let firstContent = true;
+    let previousNote;
     const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
 
     for (let i = 0; i < lines.length; i++) {
@@ -95,8 +100,13 @@
         continue;
       }
       firstContent = false;
-      // These two PEC modifiers are ancillary note metadata, not engine events.
-      if (command === '#' || command === '&') continue;
+      if (command === '#') {
+        exact(parts.slice(1), 1, i+1, '#');
+        const multiplier = number(parts[1], i+1, 'note speed multiplier');
+        if (previousNote) previousNote.multiplier = multiplier;
+        continue;
+      }
+      if (command === '&') continue;
       if (!KNOWN.has(command)) fail(i + 1, 'unsupported command ' + parts[0]);
       const args = parts.slice(1).map((token) => number(token, i + 1, command));
       const arities = { bp: 2, cp: 4, cm: 6, cd: 3, cr: 5, ca: 3, cf: 4, cv: 3,
@@ -104,6 +114,7 @@
       exact(args, arities[command], i + 1, command);
       const event = { command, args, line: i + 1, order: order++ };
       commands.push(event);
+      previousNote = command[0] === 'n' ? event : null;
 
       let end = null;
       if (command === 'bp') {
@@ -155,7 +166,6 @@
       } else if (command === 'cf') {
         track.alpha.push({ kind: 'move', start: args[1], end: args[2], to: args[3], order: event.order });
       } else if (command === 'cv') {
-        if (args[2] < 0) fail(line, 'scroll speed must be nonnegative');
         track.speed.push({ beat: args[1], value: args[2], order: event.order });
       } else if (command[0] === 'n') {
         const hold = command === 'n2';
@@ -163,16 +173,15 @@
         const finish = hold ? args[2] : start;
         const x = hold ? args[3] : args[2];
         const above = hold ? args[4] : args[3];
-        const explicitSpeed = hold ? args[5] : args[4];
+        const fake = hold ? args[5] : args[4];
+        if (fake !== 0 && fake !== 1) fail(line, 'fake flag must be 0 or 1');
+        if (fake) return;
         if (above !== 0 && above !== 1 && above !== 2) fail(line, 'note direction must be 0, 1 or 2');
         if (finish < start) fail(line, 'hold end precedes hold start');
-        const scroll = sampleStep(track.speed, start, BASE_SCROLL);
-        const speed = explicitSpeed > 0 ? explicitSpeed / BASE_SCROLL : scroll / BASE_SCROLL;
-        if (speed <= 0 || speed > 12) fail(line, 'note scroll speed is outside supported range');
         track.notes.push({
           type: NOTE[command], time: clock.secondsAt(start),
           holdTime: clock.secondsAt(finish) - clock.secondsAt(start),
-          positionX: x / UNIT_X, speed, above: above === 1, line: id
+          positionX: x / UNIT_X, speed:event.multiplier ?? 1, above: above === 1, line: id
         });
       }
     });
@@ -184,6 +193,16 @@
     const chartLines = [];
     for (let id = 0; id <= maxId; id++) {
       const track = byLine.get(id) || { id, notes: [], position: [], rotation: [], alpha: [], speed: [] };
+      const speeds = [{beat:0,value:BASE_SCROLL}, ...track.speed];
+      const scrollEvents = speeds.map((e,i) => ({
+        startTime:clock.secondsAt(e.beat),
+        endTime:clock.secondsAt(i+1 < speeds.length ? speeds[i+1].beat : maxBeat) + (i+1 === speeds.length ? 1 : 0),
+        value:e.value * SCROLL_SCALE
+      }));
+      // Both renderers integrate the line distance. Holds store tail velocity
+      // rather than the dimensionless multiplier used by the other notes.
+      const byTime = scrollEvents.map(e => ({beat:e.startTime,value:e.value}));
+      for (const n of track.notes) if (n.type === NOTE.n2) n.speed *= sampleStep(byTime,n.time,0.52);
       track.position.sort((a, b) => a.start - b.start || a.order - b.order);
       track.rotation.sort((a, b) => a.start - b.start || a.order - b.order);
       track.alpha.sort((a, b) => a.start - b.start || a.order - b.order);
@@ -229,6 +248,7 @@
       const alphas = convertEvents(alphaEvents, 1);
       chartLines.push({
         notes: track.notes,
+        scrollEvents,
         moves,
         rotates,
         alphas

@@ -57,7 +57,7 @@
           p=>map.get(p).text(),p=>map.get(p).size);
         const cp=choice.name, fmt=choice.format, ap=resolve('music',tunes);
         const chartFile=map.get(cp),audioFile=map.get(ap);
-        if(chartFile.size>8*1024*1024 || !chartFile.size) throw Error('谱面为空或超过 8 MiB');
+        if(!chartFile.size) throw Error('谱面为空');
         if(!audioFile.size || audioFile.size>64*1024*1024) throw Error('音频为空或超过 64 MiB');
         const meta={title:data.name||leaf(folder),artist:data.composer||'本地曲目',diff:data.level || fmt.toUpperCase(),
           level:'—',color:'#e2c788',packageOffset};

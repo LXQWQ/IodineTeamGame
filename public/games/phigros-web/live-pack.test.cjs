@@ -49,10 +49,19 @@ async function main() {
   assert.equal(json.format, 'json'); assert.equal(noteCount(json.chart), 1);
   const rpe = {META:{RPEVersion:160}, BPMList:[{startTime:[0,0,1],bpm:120}],
     judgeLineList:[{eventLayers:[], notes:[{type:1,positionX:0,startTime:[2,0,1]}]}]};
-  const liveRpe = await test([['info.json','{"name":"metadata"}'],['song.json',JSON.stringify(rpe)],audio]);
-  assert.equal(liveRpe.format,'rpe'); assert.equal(noteCount(liveRpe.chart),1);
-  assert.equal(liveRpe.chart.lines[0].notes[0].time,1);
-  await assert.rejects(test([['c.json', '{"META":{"RPEVersion":140}}'], audio]), /RPE/);
+  for (const version of [130,150,160,170,171,'200',undefined]) {
+    rpe.META.RPEVersion = version;
+    const liveRpe = await test([['info.json','{"name":"metadata"}'],['song.json',JSON.stringify(rpe)],audio]);
+    assert.equal(liveRpe.format,'rpe'); assert.equal(noteCount(liveRpe.chart),1);
+    assert.equal(liveRpe.chart.meta.source,'RPE '+(version ?? 160));
+    assert.equal(liveRpe.chart.lines[0].notes[0].time,1);
+  }
+  await assert.rejects(test([['c.json', '{"META":{"RPEVersion":140}}'], audio]), /RPE: BPMList/);
+  const largeJSON = JSON.stringify(rpe).padEnd(8*1024*1024+1);
+  const larger = await test([['info.yml','chart: main.json\nmusic: '+audio[0]],['main.json',largeJSON,{stored:true}],
+    ['extra.json','{}',{crc:42}], audio]);
+  assert.equal(noteCount(larger.chart),1);
+  await assert.rejects(test([['main.json',largeJSON],audio]),/压缩比/);
   await assert.rejects(test([['old.json','{"formatVersion":1}'],audio]),/formatVersion=1/);
   await assert.rejects(test([['info.json','{"composer":"metadata"}'],audio]),/元数据/);
   await assert.rejects(test([chart, ['folder/b.pec', pec], audio]), /候选/);

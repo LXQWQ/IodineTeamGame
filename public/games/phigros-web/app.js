@@ -75,13 +75,63 @@
     live.retry = retry || null;
     $('#liveRetry').hidden = !retry;
   }
+  const cacheNotice = text => { $('#cacheNotice').textContent = text; };
+  const cacheMiB = bytes => (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
+  let cacheListing = 0;
+  async function listSaved() {
+    const pass = ++cacheListing;
+    try {
+      const rows = await window.PhiCache.list();
+      if (pass !== cacheListing) return;
+      const list = $('#cachedTracks');
+      list.replaceChildren();
+      for (const track of rows.sort((a,b) => b.savedAt-a.savedAt)) {
+        const row = document.createElement('div');
+        row.className = 'live-row';
+        const play = trackButton(track, () => { S.liveTrack = {...track,fromCache:true}; startTrack('phira-' + track.id); });
+        play.dataset.phiraId = String(track.id);
+        play.setAttribute('aria-label','离线演奏：'+track.title);
+        const del = document.createElement('button');
+        del.type = 'button'; del.textContent = '删除'; del.setAttribute('aria-label','删除缓存：'+track.title);
+        del.addEventListener('click',async () => {
+          try { await window.PhiCache.remove(track.id); await listSaved(); cacheNotice('已删除：'+track.title); }
+          catch (_) { cacheNotice('无法删除该谱面'); }
+        });
+        row.append(play,del); list.appendChild(row);
+      }
+      $('#cachedStatus').textContent = rows.length ? rows.length+' 张 · '+cacheMiB(rows.reduce((n,t)=>n+t.size,0))+' / 256 MiB' : '暂无已缓存谱面';
+    } catch (_) {
+      if (pass === cacheListing) $('#cachedStatus').textContent = '浏览器存储不可用，仍可在线演奏';
+    }
+  }
+  async function loadPackage(track, signal) {
+    const cache = window.PhiCache;
+    if (cache) {
+      let blob;
+      try { blob = await cache.pack(track.id); } catch (_) {}
+      if (signal.aborted) throw new DOMException('已取消','AbortError');
+      if (blob) return {blob, cached:true};
+    }
+    if (track.fromCache) throw new Error('谱面缓存已不存在');
+    return {blob:await window.PhiRoutes.file(track.id,signal),cached:false};
+  }
+  async function storePackage(track, result) {
+    if (!window.PhiCache || result.cached) return;
+    try {
+      await window.PhiCache.save(track,result.blob);
+      if ($('#cachedLibrary').open) await listSaved();
+      cacheNotice('已缓存：'+track.title);
+    } catch (err) {
+      cacheNotice('未能缓存 '+track.title+'：'+(err.name === 'QuotaExceededError' ? '浏览器空间不足' : err.message));
+    }
+  }
   async function downloadLive(track, name) {
     if (live.request) live.request.abort();
     const control = live.request = new AbortController();
     $('#liveCancel').hidden = false;
     liveMessage('正在下载：' + track.title);
     try {
-      const blob = await window.PhiRoutes.file(track.id, control.signal);
+      const result = await loadPackage(track, control.signal), blob = result.blob;
       if (control.signal.aborted) return;
       const link = document.createElement('a');
       const url = URL.createObjectURL(blob);
@@ -95,6 +145,7 @@
         setTimeout(() => URL.revokeObjectURL(url), 30000);
       }
       liveMessage(live.pageLabel);
+      await storePackage(track,result);
     } catch (err) {
       if (live.request === control) liveMessage(control.signal.aborted ? '已取消下载' : err.message, () => downloadLive(track, name));
     } finally {
@@ -373,8 +424,10 @@
         S.load = new AbortController();
         const signal = S.load.signal;
         $('#hudDiff').textContent = '正在下载并解析 Phira 谱包';
-        const blob = await window.PhiRoutes.file(online.id, signal);
-        const pack = await window.PhiLivePack.readResponse(new Response(blob), signal);
+        const result = await loadPackage(online,signal);
+        const pack = await window.PhiLivePack.readResponse(new Response(result.blob), signal);
+        if (round !== S.round) return;
+        await storePackage(online,result);
         if (round !== S.round) return;
         chart = pack.chart;
         m.bpm = chart.meta.bpm;
@@ -415,7 +468,8 @@
     } catch (err) {
       if (round !== S.round) return;
       backToMenu();
-      if (online) liveMessage(online.title + '：' + err.message + '。也可下载原包，在 Phira 中打开。', () => startTrack(id));
+      if (online?.fromCache) cacheNotice(online.title+'：'+err.message);
+      else if (online) liveMessage(online.title + '：' + err.message + '。也可下载原包，在 Phira 中打开。', () => startTrack(id));
       else if (community) libraryMessage(community.title + '：' + err.message, () => startTrack(id));
       else window.alert('无法开始演奏：' + err.message);
     }
@@ -698,6 +752,26 @@
 
   /* ---------- 按钮 ---------- */
   function bindButtons() {
+    $('#cachedLibrary').addEventListener('toggle', function () { if (this.open) listSaved(); });
+    $('#keepStorage').addEventListener('click',async () => {
+      try {
+        const storage = window.navigator?.storage;
+        const kept = await storage?.persist?.();
+        cacheNotice(kept ? '浏览器已允许长期保留本站缓存' : '浏览器未授予长期保留；设备空间不足时缓存可能被清理');
+      } catch (_) { cacheNotice('此浏览器无法申请长期保留'); }
+    });
+    $('#clearImages').addEventListener('click',async () => {
+      try {
+        const storage = window.caches;
+        if (!storage) throw new Error();
+        const keys = (await storage.keys()).filter(k=>k.startsWith('phi-web-assets-'));
+        await Promise.all(keys.map(k=>storage.delete(k)));
+        cacheNotice('资源缓存已清除，已保存的谱面不受影响');
+      } catch (_) { cacheNotice('无法清除资源缓存'); }
+    });
+    if (window.isSecureContext && window.navigator?.serviceWorker) {
+      window.navigator.serviceWorker.register('./sw.js').catch(() => cacheNotice('离线页面未就绪，仍可在线演奏'));
+    }
     $('#liveLibrary').addEventListener('toggle', function () {
       if (this.open) {
         if (!live.loaded && !live.request) loadLivePage(live.page, live.query);

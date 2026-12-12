@@ -46,6 +46,33 @@ const raw = (url = track.file) => Object.defineProperty(new Response(Uint8Array.
 const page = (tracks,hasMore) => Response.json({results:tracks,count:hasMore ? 31 : 3});
 const ordinary = url => url === track.file ? raw() : url === api+'/5' ? Response.json(track) : page([track],false);
 
+test('only the public HTTP game entry upgrades once, retaining path, search and fragment', () => {
+  const inline = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  for (const origin of ['http://iodineteam.org','https://iodineteam.org','http://localhost:8787']) {
+    const calls = [];
+    vm.runInNewContext(inline,{location:{origin,pathname:'/games/phigros-web/',search:'?q=43042',hash:'#live',replace:u=>calls.push(u)}});
+    assert.deepEqual(calls, origin === 'http://iodineteam.org' ? ['https://iodineteam.org/games/phigros-web/?q=43042#live'] : []);
+  }
+});
+
+test('Cherry Pop on iodineteam.org: CDN CORS failure falls back to same-origin before custom hosts', async () => {
+  const site = {origin:'https://iodineteam.org',hostname:'iodineteam.org',search:''};
+  const file = '/api/phira/charts/43042/file';
+  for (const sameOriginAvailable of [true,false]) {
+    const calls = [];
+    const {window} = setup(async url => {
+      calls.push(url);
+      if (url === api+'/43042') return Response.json({...track,id:43042});
+      if (url === track.file) throw new TypeError('CDN CORS');
+      if (url === file && !sameOriginAvailable) return new Response(null,{status:503});
+      return raw();
+    }, null, {location:site});
+    const blob = await window.PhiRoutes.file(43042,new AbortController().signal);
+    assert.deepEqual([...new Uint8Array(await blob.arrayBuffer())],[80,75,3,4,42]);
+    assert.deepEqual(calls,[api+'/43042',track.file,file,...(sameOriginAvailable ? [] : [mirrors[0]+file])]);
+  }
+});
+
 test('catalog loads on open; search is encoded; pagination retains query; package only on play', async () => {
   const calls = [];
   const {window,nodes,open} = setup(async url => {
@@ -67,6 +94,30 @@ test('catalog loads on open; search is encoded; pagination retains query; packag
   assert.deepEqual(calls.slice(-2),[api+'/5',track.file]);
   assert.equal(window.__phi.S.state,'playing');
   assert.equal(window.__phi.S.meta.bpm,131);
+});
+
+test('cached library plays an existing ZIP without network and removes only the selected chart', async () => {
+  const {window,nodes} = setup(async () => { throw Error('network not expected'); },
+    async r => { assert.deepEqual([...new Uint8Array(await r.arrayBuffer())],[80,75,3,4,42]);return {chart:{meta:{bpm:120}},audio:new Blob(['music'])}; });
+  const row = {id:5,title:'离线曲',level:'IN',size:5,savedAt:1}, data = new Map([[5,row]]);
+  let fetchCount=0;
+  window.PhiRoutes.file = () => {fetchCount++;throw Error('unexpected fetch')};
+  window.PhiCache = {list:async()=>[...data.values()],pack:async id=>id===5?raw().blob():null,remove:async id=>data.delete(id)};
+  nodes.cachedLibrary.open=true;nodes.cachedLibrary.fire('toggle');await settle();
+  const [play,remove]=nodes.cachedTracks.children[0].children;
+  play.fire('click');
+  for (let i=0; i<100 && window.__phi.S.state==='loading'; i++) await settle();
+  assert.equal(window.__phi.S.state,'playing');assert.equal(fetchCount,0);
+  remove.fire('click');await settle();assert.equal(nodes.cachedTracks.children.length,0);
+});
+
+test('a full browser cache does not prevent live playback', async () => {
+  const {window,nodes,open} = setup(ordinary,async()=>({chart:{meta:{bpm:120}},audio:new Blob(['music'])}));
+  let saves=0;
+  window.PhiCache = {pack:async()=>null,save:async()=>{saves++;throw new DOMException('full','QuotaExceededError')}};
+  open();await settle();nodes.liveTracks.children[0].children[0].fire('click');await settle();
+  assert.equal(saves,1);assert.equal(window.__phi.S.state,'playing');
+  assert.match(nodes.cacheNotice.textContent,/空间不足/);
 });
 
 test('failed catalog can be retried; an unsupported pack returns to menu with original download', async () => {

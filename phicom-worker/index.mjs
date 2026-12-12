@@ -1,6 +1,7 @@
 import { servePhira } from '../src/phira.mjs';
 
 const sites = new Set([
+  'https://iodineteam.org',
   'https://iteamgame.dpdns.org',
   'https://iodineteam.cc.cd',
   'https://www.iodineteam.cc.cd',

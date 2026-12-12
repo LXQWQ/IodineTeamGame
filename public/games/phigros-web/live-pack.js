@@ -155,7 +155,7 @@
       return candidates;
     }
     const choice = await formats.select(find('chart', /\.(pec|json|txt)$/i),
-      async name => utf8.decode(await take(bytes, files.get(name), 8 * MiB, signal)), name => files.get(name).unpacked);
+      async name => utf8.decode(await take(bytes, files.get(name), formats.maxChartBytes, signal)), name => files.get(name).unpacked);
     const format = choice.format;
     check(signal);
     const chart = formats.parse(choice, {

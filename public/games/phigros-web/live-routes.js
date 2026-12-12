@@ -2,7 +2,9 @@
 (function () {
   'use strict';
   const API = 'https://api.phira.cn/chart';
-  const routes = [null, 'https://phicom.iodineteam.org', 'https://phicom.iteamgame.dpdns.org', ''];
+  const mirrors = ['https://phicom.iodineteam.org', 'https://phicom.iteamgame.dpdns.org'];
+  const routes = location.origin === 'https://iodineteam.org'
+    ? [null, '', ...mirrors] : [null, ...mirrors, ''];
   const cdns = ['api.phira.cn', 'phira.5wyxi.com', 'phira-cdn.5wyxi.com'];
   const path = '/api/phira/charts';
   const MiB = 1024 * 1024;
@@ -62,10 +64,15 @@
     }
   }
   async function via(signal, request) {
+    let lastError;
     for (const origin of routes) {
       try { return await request(origin); }
-      catch (err) { if (signal.aborted || !(err instanceof Offline) || origin === '') throw err; }
+      catch (err) {
+        if (signal.aborted || !(err instanceof Offline)) throw err;
+        lastError = err;
+      }
     }
+    throw lastError;
   }
   async function catalog(page, query, signal) {
     if (!Number.isInteger(page) || page < 1 || page > 99999 || query.length > 100 || /[\x00-\x1f\x7f]/.test(query)) {

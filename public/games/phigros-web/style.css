@@ -253,8 +253,8 @@ html, body {
 .song-stats { min-height:2.6em; margin:8px 0; }
 #extraTracks { margin-top:20px; }
 #extraTracks summary { cursor:pointer; padding:12px 0; color:#c4ccd4; }
-#communityLibrary, #liveLibrary { margin-top:20px; border-block:1px solid var(--line); padding-bottom:4px; }
-#communityLibrary summary, #liveLibrary summary { padding:14px 0; cursor:pointer; font-weight:700; }
+#communityLibrary, #liveLibrary, #cachedLibrary { margin-top:20px; border-block:1px solid var(--line); padding-bottom:4px; }
+#communityLibrary summary, #liveLibrary summary, #cachedLibrary summary { padding:14px 0; cursor:pointer; font-weight:700; }
 #liveSearch { margin:0 0 12px; }
 #liveQuery { flex:1; min-width:0; padding:9px 12px; color:var(--txt); font:inherit; background:var(--panel); border:1px solid var(--line); color-scheme:dark; }
 #liveLibrary .library-head { flex-wrap:wrap; }
@@ -262,6 +262,10 @@ html, body {
 .live-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; border-top:1px solid var(--line); }
 .live-row .community-track { border:0; }
 .live-row a { padding:10px 6px; font-size:.85rem; color:#c4ccd4; }
+.cache-controls { flex-wrap:wrap; margin:8px 0; }
+#cachedTracks .live-row > button:last-child { background:transparent; border:0; color:inherit; padding:9px; cursor:pointer; }
+#cachedTracks .community-track { min-width:0; overflow-wrap:anywhere; }
+#cacheNotice { font-size:.83rem; }
 .library-head, .library-controls { display:flex; align-items:center; gap:8px; }
 .library-head { justify-content:space-between; color:#c4ccd4; font-size:.85rem; margin:2px 0 8px; }
 .library-controls button { background:transparent; color:inherit; border:1px solid var(--line); min-width:38px; min-height:36px; cursor:pointer; }

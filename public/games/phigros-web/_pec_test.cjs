@@ -43,7 +43,8 @@ assert.equal(eventChart.lines[0].alphas[0].to, 0);
 assert.equal(eventChart.lines[0].alphas[1].from, 0);
 assert.equal(eventChart.lines[0].alphas[1].to, 1);
 assert.equal(eventChart.lines[0].notes[0].type, 2);
-assert.equal(eventChart.lines[0].notes[0].speed, 2);
+assert.equal(eventChart.lines[0].notes[0].speed, 1);
+assert.equal(eventChart.lines[0].scrollEvents.at(-1).value, 1.04);
 
 const types = parse([
   'bp 0 120',
@@ -65,7 +66,7 @@ for (const input of [
   'bp 0 120\nnot-a-command 1 2 3',
   'bp 0 120\nn2 0 4 3 0 1 0',
   'bp 0 120\nn1 0 1 0 3 0',
-  'bp 0 120\ncv 0 0 -1\nn1 0 1 0 1 0'
+  'bp 0 120\ncv 0 0 Infinity\nn1 0 1 0 1 0'
 ]) assert.throws(() => parse(input), /PEC/);
 
 const fallbackTempo = parse('n1 0 2 0 1 0', { bpm: 150 });
@@ -73,3 +74,14 @@ assert.equal(fallbackTempo.lines[0].notes[0].time, 0.8);
 assert.equal(fallbackTempo.meta.bpm, 150);
 
 console.log('PEC parser: tempo integration, chart events, note mapping and input validation passed.');
+
+// Stops, reversals and fast scroll are line properties, independent of ordering of note commands.
+require('./engine.js');
+const def = parse(['bp 0 60','n1 0 86 128 1 0','# 1.5','n1 0 86 128 1 1',
+  'cv 0 90 -17.111','cv 0 88 342.22','cv 0 86 0','n2 0 88 89 0 1 0'].join('\n'));
+const line = new globalThis.PhiEngine.Chart(def).lines[0];
+assert.equal(line.notes.length,2);
+assert.equal(line.notes[0].speed,1.5);
+assert.equal(line.floorAt(86),line.floorAt(87.75));
+assert.ok(line.floorAt(89) > line.floorAt(88)+10);
+assert.ok(line.floorAt(90.5) < line.floorAt(90));

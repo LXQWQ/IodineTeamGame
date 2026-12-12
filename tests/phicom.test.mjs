@@ -44,7 +44,7 @@ for (const domain of domains) {
 test('unknown browser origins, unsupported paths and writes are rejected', async () => {
   let calls = 0;
   const count = () => { calls++; return none(); };
-  for (const origin of ['null', 'https://unknown.example']) {
+  for (const origin of ['null', 'https://unknown.example', 'http://iodineteam.org']) {
     const r = await handle(req(domains[0], '', {Origin:origin}), count);
     assert.equal(r.status,403);
     assert.equal(r.headers.get('access-control-allow-origin'),null);
@@ -57,8 +57,8 @@ test('unknown browser origins, unsupported paths and writes are rejected', async
   assert.equal(calls,0);
 });
 
-test('both existing game mirrors can read Worker responses without credentials', async () => {
-  for (const Origin of ['https://iodineteam.cc.cd','https://www.iodineteam.cc.cd']) {
+test('HTTPS game origins can read Worker responses without credentials', async () => {
+  for (const Origin of ['https://iodineteam.org','https://iodineteam.cc.cd','https://www.iodineteam.cc.cd']) {
     const r = await handle(req(domains[0],'',{Origin}), () => Response.json({count:0,results:[]}));
     assert.equal(r.status,200);
     assert.equal(r.headers.get('access-control-allow-origin'),Origin);
