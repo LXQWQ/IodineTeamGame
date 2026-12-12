@@ -33,7 +33,8 @@
     for (const t of data.tracks) {
       const id = String(t.id);
       check((typeof t.id === 'string' || Number.isSafeInteger(t.id)) && /^[\w.-]{1,160}$/.test(id) &&
-        !ids.has(id) && typeof t.title === 'string' && (t.format === 'pec' || t.format === 'json'), '无效的社区谱面记录');
+        !ids.has(id) && typeof t.title === 'string' && ['pec','json','rpe'].includes(t.format) &&
+        (t.offset === undefined || Number.isFinite(t.offset)), '无效的社区谱面记录');
       ids.add(id);
     }
     return data.tracks;

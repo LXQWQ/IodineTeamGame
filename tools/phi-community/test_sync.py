@@ -9,10 +9,10 @@ from unittest.mock import patch
 import sync
 
 
-def archive(chart=b'0\nbp 0 120\nn1 0 1 0 1 0\n', name='x.pec'):
+def archive(chart=b'0\nbp 0 120\nn1 0 1 0 1 0\n', name='x.pec', offset='0'):
     b=io.BytesIO()
     with zipfile.ZipFile(b,'w') as z:
-        z.writestr('info.yml',f'chart: {name}\nmusic: track.ogg\n')
+        z.writestr('info.yml',f'chart: {name}\nmusic: track.ogg\noffset: {offset}\n')
         z.writestr(name,chart)
         z.writestr('track.ogg',b'OggS'+bytes(40))
     return b.getvalue()
@@ -28,6 +28,32 @@ class Tests(unittest.TestCase):
     def test_redirect_allowlist(self):
         for url in ['http://api.phira.cn/', 'https://user@api.phira.cn/', 'https://elsewhere.invalid/', 'https://api.phira.cn:8443/']:
             with self.assertRaises(ValueError): sync.trusted(url)
+
+    def test_sniff_and_offset(self):
+        fmt,_,_,_,stats=sync.read_bundle(archive(name='really-pec.json', offset='-.035'))
+        self.assertEqual((fmt,stats['offset'],stats['notes']),('pec',-.035,1))
+        with self.assertRaises(sync.Unsupported): sync.read_bundle(archive(offset='NaN'))
+
+    def test_selected_batch(self):
+        secret=False
+        def get(url,cap):
+            n=int(url.rsplit('/',1)[1])
+            if url.startswith(sync.API+'/'):
+                return sync.dump(dict(id=n,name='x',composer='y',charter='z',level='IN',difficulty=8,
+                    reviewed=True,hidden=secret and n==2,file=f'https://phira.5wyxi.com/files/{n}'))
+            self.assertEqual(cap,32*sync.MIB)
+            return archive(offset='-.05')
+        with tempfile.TemporaryDirectory() as d, patch.object(sync,'fetch',get), patch.object(sync.time,'sleep'):
+            out=Path(d); args=argparse.Namespace(out=out,ids=[3],delay=1,budget_mib=1)
+            sync.selected(args)
+            before=(out/'index.json').read_bytes()
+            args.ids=[1,2];secret=True
+            with self.assertRaises(sync.Unsupported): sync.selected(args)
+            self.assertEqual(before,(out/'index.json').read_bytes())
+            secret=False; sync.selected(args)
+            tracks=sync.load(out)
+            self.assertEqual(set(tracks),{'phira-1','phira-2','phira-3'})
+            self.assertEqual(tracks['phira-2']['offset'],-.05)
 
     def test_parts(self):
         with tempfile.TemporaryDirectory() as d:

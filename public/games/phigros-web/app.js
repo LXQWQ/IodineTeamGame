@@ -503,7 +503,8 @@
         if (round !== S.round) return;
         const source = await raw.text();
         if (round !== S.round) return;
-        chart = (community.format === 'pec' ? window.PhiPEC : window.PhiJSON).parse(source, m);
+        chart = window.PhiChartFormat.parse({format:community.format,source},
+          {...m,packageOffset:community.offset ?? 0});
         m.bpm = chart.meta.bpm;
         file = await read('正在下载音乐分片',community.audio,64*1024*1024);
         if (round !== S.round) return;

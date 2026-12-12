@@ -102,8 +102,6 @@ def read_bundle(data):
                 m = re.fullmatch(r'(chart|music|offset):\s*(.*?)\s*', line)
                 if m:
                     hints[m[1]] = m[2].strip('"\'')
-            if float(hints.get('offset', '0')) != 0:
-                raise Unsupported('package-specific music offset')
 
         def find(key, extensions):
             candidates = [n for n in files if PurePosixPath(n).suffix.lower() in extensions
@@ -119,19 +117,13 @@ def read_bundle(data):
         chart_name = find('chart', {'.pec', '.txt', '.json'})
         if chart_name.lower().endswith(('info.txt','info.json')):
             raise Unsupported('no playable chart')
-        chart = take(chart_name, 8 * MIB)
-        fmt = 'json' if chart.lstrip(b'\xef\xbb\xbf \r\n\t').startswith(b'{') else 'pec'
-        if fmt == 'json':
-            payload = json.loads(chart)
-            if not isinstance(payload,dict) or payload.get('formatVersion') != 3:
-                raise Unsupported('not Phigros JSON v3 (e.g. RPE)')
-            del payload
-        if fmt == 'pec' and not re.search(rb'^bp\s', chart, re.M):
-            raise Unsupported('unrecognized PEC')
-        v = subprocess.run(['node', '--max-old-space-size=96', str(HERE/'validate.cjs'), fmt],
-                           input=chart, capture_output=True, timeout=20)
+        chart = take(chart_name, 16 * MIB)
+        v = subprocess.run(['node', '--max-old-space-size=192', str(HERE/'validate.cjs'),
+                            chart_name, hints.get('offset', '0')], input=chart, capture_output=True, timeout=30)
         if v.returncode:
             raise Unsupported('not supported by installed game parser')
+        info = json.loads(v.stdout)
+        fmt = info.pop('format')
         audio = take(find('music', {'.ogg','.mp3','.wav','.m4a','.flac'}), 16*MIB)
         if audio.startswith(b'OggS'): mime = 'audio/ogg'
         elif audio.startswith(b'ID3') or audio[:1] == b'\xff' and len(audio)>1 and audio[1]&224 == 224: mime = 'audio/mpeg'
@@ -139,7 +131,7 @@ def read_bundle(data):
         elif audio[:4] == b'RIFF' and audio[8:12] == b'WAVE': mime = 'audio/wav'
         elif audio[4:8] == b'ftyp': mime = 'audio/mp4'
         else: raise Unsupported('unsupported audio signature')
-        return fmt, chart, audio, mime, json.loads(v.stdout)
+        return fmt, chart, audio, mime, info
 
 
 def resource(out, data, mime):
@@ -179,6 +171,37 @@ def publish(out, tracks):
     write(out/'index.json',dump({'version':1,'total':len(data),'pages':pages}))
 
 
+def track(out, row, pack, bundle):
+    fmt, chart, audio, mime, info = bundle
+    n = row['id']
+    return dict(id=f'phira-{n}',title=row['name'],artist=row['composer'],charter=row['charter'],
+                level=row['level'],difficulty=row['difficulty'],format=fmt,sourceUrl=f'https://phira.moe/chart/{n}',
+                revision=(row.get('chartUpdated') or '') + '/' + (row.get('updated') or ''),
+                packageSHA256=digest(pack),chart=resource(out,chart,'text/plain' if fmt=='pec' else 'application/json'),
+                audio=resource(out,audio,mime),**info)
+
+
+def selected(args):
+    # A named batch is all-or-nothing at the index; do not advance the scan cursor.
+    out = args.out.resolve()
+    tracks = load(out)
+    used = 0
+    for n in args.ids:
+        row = json.loads(fetch(f'{API}/{n}', MIB))
+        if row.get('id') != n or row.get('reviewed') is not True or row.get('hidden') is not False:
+            raise Unsupported(f'{n} is not a reviewed public chart')
+        time.sleep(args.delay)
+        pack = fetch(trusted(row['file']), 32*MIB)
+        bundle = read_bundle(pack)
+        used += len(bundle[1]) + len(bundle[2])
+        if used > args.budget_mib*MIB:
+            raise Unsupported('selected charts exceed batch payload budget')
+        t = track(out, row, pack, bundle)
+        tracks[t['id']] = t
+        print(f'{n} {t["title"]}: {t["format"]}, {t["notes"]} notes, offset {t["offset"]}, SHA256 {t["packageSHA256"]}', flush=True)
+    publish(out, tracks)
+
+
 def sync(args):
     out = args.out.resolve()
     state = args.state or (HERE/'cursor.local.json')
@@ -207,16 +230,14 @@ def sync(args):
                     try:
                         time.sleep(args.delay)
                         pack = fetch(trusted(row['file']), 20*MIB)
-                        fmt, chart, audio, mime, info = read_bundle(pack)
+                        bundle = read_bundle(pack)
+                        fmt, chart, audio, _, _ = bundle
                         if payload+len(chart)+len(audio)>args.budget_mib*MIB:
                             print(f'skip {n}: batch payload budget',flush=True)
                             # An item that cannot fit in what remains starts the next batch.
                             if added: return
                             raise Unsupported('single item exceeds entire batch budget')
-                        tracks[tid] = dict(id=tid,title=row['name'],artist=row['composer'],charter=row['charter'],
-                            level=row['level'],difficulty=row['difficulty'],format=fmt,sourceUrl=f'https://phira.moe/chart/{n}',
-                            revision=revision,packageSHA256=digest(pack),chart=resource(out,chart,'application/json' if fmt=='json' else 'text/plain'),
-                            audio=resource(out,audio,mime),**info)
+                        tracks[tid] = track(out,row,pack,bundle)
                         payload += len(chart)+len(audio); added += 1
                         print(f'added {tid}: {row["name"]} ({fmt}, {len(chart)}+{len(audio)} B)',flush=True)
                     except (Unsupported,zipfile.BadZipFile,UnicodeError,ValueError,NotImplementedError) as exc:
@@ -237,7 +258,13 @@ if __name__ == '__main__':
     a.add_argument('--limit',type=int,default=3); a.add_argument('--scan',type=int,default=24)
     a.add_argument('--pages',type=int,default=2); a.add_argument('--budget-mib',type=int,default=24)
     a.add_argument('--delay',type=float,default=1); a.add_argument('--restart',action='store_true')
+    a.add_argument('--ids',type=int,nargs='+',help='mirror specific reviewed public chart IDs atomically')
     args=a.parse_args()
     if not (1<=args.limit<=1000 and 1<=args.scan<=5000 and 1<=args.pages<=100 and 1<=args.budget_mib<=512 and .3<=args.delay<=60):
         a.error('invalid limits')
-    sync(args)
+    if args.ids:
+        if len(args.ids)>32 or len(set(args.ids))!=len(args.ids) or min(args.ids)<1:
+            a.error('provide 1 to 32 distinct positive IDs')
+        selected(args)
+    else:
+        sync(args)

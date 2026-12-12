@@ -27,6 +27,17 @@ test('asset parts are read in order and assembled without an off-origin request'
   assert.deepEqual(calls,['./community/parts/one','./community/parts/two']);
 });
 
+test('catalog accepts RPE and finite signed package offsets, without relaxing format validation',async t=>{
+  const row={id:'phira-54187',title:'test',format:'rpe',offset:-0.035};
+  const entry={path:'pages/001.json',count:1};
+  t.mock.method(globalThis,'fetch',async()=>Response.json({version:1,tracks:[row]}));
+  assert.deepEqual(await catalog.page(entry),[row]);
+  row.offset='-0.035';
+  await assert.rejects(catalog.page(entry),/无效/);
+  delete row.offset;row.format='other';
+  await assert.rejects(catalog.page(entry),/无效/);
+});
+
 test('path, budgets, aborted requests, truncation, overflow and corrupt parts fail closed',async t=>{
   let payload='', calls=0;
   t.mock.method(globalThis,'fetch',async ()=>{calls++;return new Response(payload);});
