@@ -17,6 +17,7 @@ export async function handle(request, fetcher = fetch) {
       return new Response(null, {status: 403, headers});
     }
     headers.set('Access-Control-Allow-Origin', origin);
+    headers.set('Access-Control-Expose-Headers', 'X-Phira-Package-Bytes');
   }
   const reply = await servePhira(request, fetcher);
   for (const [key, value] of reply.headers) headers.set(key, value);

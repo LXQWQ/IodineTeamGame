@@ -82,6 +82,15 @@ test('nonpublic, mismatching and missing details never produce downloads', async
   }
 });
 
+test('ZIP reports only a usable upstream byte count to the progress bar', async () => {
+  for (const [headers,want] of [[{'Content-Length':'6'},'6'],[{},null],
+    [{'Content-Length':'6','Content-Encoding':'gzip'},null],[{'Content-Length':'0'},null]]) {
+    const res = await run('/5/file', h => h===chart.file ? new Response(chunks(zip),{headers}) : Response.json(chart));
+    assert.equal(res.headers.get('x-phira-package-bytes'),want);
+    assert.deepEqual([...new Uint8Array(await res.arrayBuffer())],zip);
+  }
+});
+
 test('untrusted sources, redirect loops and invalid content are rejected', async () => {
   for (const location of ['http://phira.5wyxi.com/file','https://evil.example/file',
     'https://u:p@api.phira.cn/file','https://api.phira.cn:400/file']) {

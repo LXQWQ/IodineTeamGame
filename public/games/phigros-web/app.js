@@ -104,16 +104,60 @@
       if (pass === cacheListing) $('#cachedStatus').textContent = '浏览器存储不可用，仍可在线演奏';
     }
   }
-  async function loadPackage(track, signal) {
+  let activeProgress = null;
+  function beginProgress(label, signal) {
+    activeProgress?.finish();
+    const panel = $('#loadProgress'), caption = $('#loadProgressLabel'), detail = $('#loadProgressDetail'), bar = $('#loadProgressBar');
+    const meter = {
+      show(stage, loaded = 0, total = null, unit = '') {
+        if (activeProgress !== meter) return;
+        if (caption.textContent !== stage) caption.textContent = stage;
+        let info = '';
+        if (Number.isFinite(total) && total > 0) {
+          const n = Math.min(total, Math.max(0, loaded));
+          bar.max = total;
+          bar.value = n;
+          info = unit === 'count' ? n + '/' + total : Math.floor(n / total * 100) + '%';
+        } else {
+          bar.removeAttribute('value');
+          if (unit === 'bytes' && loaded > 0) info = cacheMiB(loaded);
+        }
+        if (detail.textContent !== info) detail.textContent = info;
+      },
+      finish() {
+        signal?.removeEventListener('abort', meter.finish);
+        if (activeProgress !== meter) return;
+        panel.hidden = true;
+        activeProgress = null;
+      }
+    };
+    activeProgress = meter;
+    panel.hidden = false;
+    meter.show(label);
+    signal?.addEventListener('abort', meter.finish, {once:true});
+    return meter;
+  }
+  // A frame followed by a task lets the browser paint before a synchronous chart parser runs.
+  function paintProgress() {
+    if (document.hidden || !window.requestAnimationFrame) return Promise.resolve();
+    return new Promise(resolve => {
+      const timer = setTimeout(resolve, 100); // rAF may stop if the tab is hidden mid-load.
+      window.requestAnimationFrame(() => { clearTimeout(timer); setTimeout(resolve, 0); });
+    });
+  }
+  async function loadPackage(track, signal, meter) {
     const cache = window.PhiCache;
     if (cache) {
+      meter.show('正在读取谱面缓存');
       let blob;
       try { blob = await cache.pack(track.id); } catch (_) {}
       if (signal.aborted) throw new DOMException('已取消','AbortError');
       if (blob) return {blob, cached:true};
     }
     if (track.fromCache) throw new Error('谱面缓存已不存在');
-    return {blob:await window.PhiRoutes.file(track.id,signal),cached:false};
+    meter.show('正在下载谱包');
+    return {blob:await window.PhiRoutes.file(track.id,signal,
+      (loaded,total) => meter.show('正在下载谱包',loaded,total,'bytes')),cached:false};
   }
   async function storePackage(track, result) {
     if (!window.PhiCache || result.cached) return;
@@ -128,10 +172,11 @@
   async function downloadLive(track, name) {
     if (live.request) live.request.abort();
     const control = live.request = new AbortController();
+    const meter = beginProgress('正在准备下载', control.signal);
     $('#liveCancel').hidden = false;
     liveMessage('正在下载：' + track.title);
     try {
-      const result = await loadPackage(track, control.signal), blob = result.blob;
+      const result = await loadPackage(track, control.signal, meter), blob = result.blob;
       if (control.signal.aborted) return;
       const link = document.createElement('a');
       const url = URL.createObjectURL(blob);
@@ -145,10 +190,12 @@
         setTimeout(() => URL.revokeObjectURL(url), 30000);
       }
       liveMessage(live.pageLabel);
+      if (!result.cached && window.PhiCache) meter.show('正在保存谱面缓存');
       await storePackage(track,result);
     } catch (err) {
       if (live.request === control) liveMessage(control.signal.aborted ? '已取消下载' : err.message, () => downloadLive(track, name));
     } finally {
+      meter.finish();
       if (live.request === control) { live.request = null; $('#liveCancel').hidden = true; }
     }
   }
@@ -389,19 +436,22 @@
     S.state = 'loading';
     show('game');
     $('#hudDiff').textContent = m.diff + ' · 载入中';
+    S.load = new AbortController();
+    const signal = S.load.signal;
+    const meter = beginProgress('正在准备演奏', signal);
     const phira = rendererMode === 'phira' && E.PhiraChart && window.PhiPhiraRender;
-    if (document.documentElement.setAttribute) document.documentElement.setAttribute('data-renderer',phira ? 'phira' : 'classic');
-    S.render = phira ? new phira.Render($('#game')) : new R.Render($('#game'));
-    S.render.resize();
-    S.render.particles.length = 0;
-    S.render.rings.length = 0;
-    S.render.judgeText = null;
-
-    S.render.drawBg(0, m);
-    S.audio = A.engine;
     try {
+      document.documentElement.setAttribute('data-renderer',phira ? 'phira' : 'classic');
+      S.render = phira ? new phira.Render($('#game')) : new R.Render($('#game'));
+      S.render.resize();
+      S.render.particles.length = 0;
+      S.render.rings.length = 0;
+      S.render.judgeText = null;
+      S.render.drawBg(0, m);
+      S.audio = A.engine;
       if (!S.audio.ensure()) throw new Error('当前浏览器不支持 Web Audio');
       if (phira) {
+        meter.show('正在载入演奏素材');
         S.audio.preparePhiraSounds?.();
         try { await phira.ready(); } catch (_) {
           if (round !== S.round) return;
@@ -414,44 +464,68 @@
       }
       let chart, file = local && local.audioFile;
       if (key) {
-        S.load = new AbortController();
-        const signal = S.load.signal;
-        const assets = await Promise.all([getAsset(key + '.json', 'text', signal), getAsset('music.ogg', 'blob', signal)]);
+        let completed = 0;
+        const progress = () => meter.show('正在载入内置资源', completed, 2, 'count');
+        const read = async (path,kind) => {
+          const data = await getAsset(path,kind,signal);
+          completed++; progress();
+          return data;
+        };
+        progress();
+        const assets = await Promise.all([read(key + '.json','text'),read('music.ogg','blob')]);
+        meter.show('正在解析谱面');
+        await paintProgress();
         if (round !== S.round) return;
         chart = window.PhiJSON.parse(assets[0], m);
         file = assets[1];
       } else if (online) {
-        S.load = new AbortController();
-        const signal = S.load.signal;
-        $('#hudDiff').textContent = '正在下载并解析 Phira 谱包';
-        const result = await loadPackage(online,signal);
+        const result = await loadPackage(online,signal,meter);
+        meter.show('正在解包并解析谱面');
+        await paintProgress();
+        if (round !== S.round) return;
         const pack = await window.PhiLivePack.readResponse(new Response(result.blob), signal);
         if (round !== S.round) return;
+        if (!result.cached && window.PhiCache) meter.show('正在保存谱面缓存');
         await storePackage(online,result);
         if (round !== S.round) return;
         chart = pack.chart;
         m.bpm = chart.meta.bpm;
         file = pack.audio;
-        $('#hudDiff').textContent = '正在解码音乐';
       } else if (community) {
-        S.load = new AbortController();
-        const signal = S.load.signal;
-        const progress = label => (i,total) => { if (!signal.aborted) $('#hudDiff').textContent = label + ' · ' + i + '/' + total; };
-        const raw = await window.PhiCommunity.readAsset(community.chart, 24*1024*1024, signal, progress('载入谱面'));
+        const read = (label,asset,limit) => {
+          meter.show(label,0,asset.parts.length,'count');
+          return window.PhiCommunity.readAsset(asset,limit,signal,
+            (i,total) => meter.show(label,i,total,'count'));
+        };
+        const raw = await read('正在下载谱面分片',community.chart,24*1024*1024);
+        meter.show('正在解析谱面');
+        await paintProgress();
+        if (round !== S.round) return;
         const source = await raw.text();
         if (round !== S.round) return;
         chart = (community.format === 'pec' ? window.PhiPEC : window.PhiJSON).parse(source, m);
         m.bpm = chart.meta.bpm;
-        file = await window.PhiCommunity.readAsset(community.audio, 64*1024*1024, signal, progress('载入音乐'));
+        file = await read('正在下载音乐分片',community.audio,64*1024*1024);
         if (round !== S.round) return;
-        $('#hudDiff').textContent = '正在解码音乐';
       } else if(local && local.chartFile){
+        meter.show('正在解析本地谱面');
+        await paintProgress();
+        if (round !== S.round) return;
         const source=await local.chartFile.text();
         if(round!==S.round) return;
         chart=window.PhiChartFormat.parse({source,format:local.format},m);
-      } else chart = local ? local.chart : CH.make(id);
+      } else {
+        meter.show('正在准备谱面');
+        await paintProgress();
+        if (round !== S.round) return;
+        chart = local ? local.chart : CH.make(id);
+      }
+      meter.show('正在准备音符');
+      await paintProgress();
+      if (round !== S.round) return;
       S.chart = phira && S.render instanceof phira.Render ? new E.PhiraChart(chart) : new E.Chart(chart);
       if (file) {
+        meter.show('正在解码音乐');
         const decoding = S.audio.startFileTrack(file, m.bpm);
         if (document.hidden) { S.hiddenPause = true; S.audio.pause(); }
         const duration = await decoding;
@@ -460,6 +534,7 @@
         S.audio.startTrack('neon', { bpm: m.bpm, bars: Math.max(1, Math.ceil(S.chart.duration * m.bpm / 240)), beatsPerBar: 4 });
       } else S.audio.startTrack(id);
       S.load = null;
+      meter.finish();
       $('#hudDiff').textContent = hudLevel;
       S.state = 'playing';
       if (document.hidden) { S.hiddenPause = true; S.audio.pause(); }
@@ -472,6 +547,8 @@
       else if (online) liveMessage(online.title + '：' + err.message + '。也可下载原包，在 Phira 中打开。', () => startTrack(id));
       else if (community) libraryMessage(community.title + '：' + err.message, () => startTrack(id));
       else window.alert('无法开始演奏：' + err.message);
+    } finally {
+      meter.finish();
     }
   }
 
@@ -847,7 +924,9 @@
         const status=$('#folderStatus'), failed=$('#folderSkipped'), reasons=$('ul',failed);
         status.hidden=false; failed.hidden=true; reasons.replaceChildren();
         status.textContent='正在检查目录…';
+        const meter = beginProgress('正在检查本地谱面目录');
         try {
+          await paintProgress();
           const {tracks,skipped}=await window.PhiFolder.scan(files,undefined,
             (ok,no)=>{status.textContent='正在检查目录：可用 '+ok+'，跳过 '+no;});
           const known=new Set(S.importedTracks.map(t=>t.id));
@@ -860,7 +939,7 @@
           failed.hidden=!skipped.length;
           buildMenu();
         } catch(err){status.textContent=err.message;}
-        finally {folderButton.disabled=false;}
+        finally {meter.finish();folderButton.disabled=false;}
       });
     }else {folderButton.hidden=true;folderInput.hidden=true;}
     const importInput = $('#importLocalFiles');
@@ -870,7 +949,9 @@
         const files = Array.prototype.slice.call(importInput.files || []);
         importInput.value = '';
         if (!files.length) return;
+        const meter = beginProgress('正在读取本地谱面');
         try {
+          await paintProgress();
           const charts = files.filter(f => /\.(pec|txt|json)$/i.test(f.name));
           const byName = new Map(charts.map(f => [f.name, f]));
           if (byName.size !== charts.length) throw Error('有多个同名谱面候选，请只选择一张谱面');
@@ -880,6 +961,8 @@
           if (audio.length > 1) throw Error('请选择一份与谱面对应的音频');
           const audioFile = audio[0], format = window.PhiChartFormat.labels[choice.format];
           const title = choice.name.replace(/\.(pec|txt|json)$/i, '');
+          meter.show('正在解析本地谱面');
+          await paintProgress();
           const chart = window.PhiChartFormat.parse(choice, { title, artist: '本地谱面' });
           const colorIndex = S.importedTracks.length % 3;
           const colors = ['#4ff0ff', '#ff5fd2', '#ffd166'];
@@ -899,7 +982,10 @@
           buildMenu();
           $('#extraTracks').open = true;
         } catch (error) {
+          meter.finish();
           window.alert('谱面导入失败：' + (error && error.message ? error.message : '格式无效'));
+        } finally {
+          meter.finish();
         }
       });
     }

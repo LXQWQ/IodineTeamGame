@@ -127,8 +127,15 @@ export async function servePhira(request, fetcher = fetch) {
       const id = Number(match[1]);
       const row = await metadata(new URL(API + '/' + id), signal, fetcher);
       if (!visible(row) || row.id !== id) fail(404, 'Public chart unavailable');
-      const body = await packageBody(await upstream(new URL(row.file), 'file', signal, fetcher));
+      const file = await upstream(new URL(row.file), 'file', signal, fetcher);
+      const body = await packageBody(file);
+      // The validated stream has no Content-Length of its own. The client can
+      // use the original size as a progress hint when the body was not encoded.
+      const size = file.headers.get('content-length');
+      const encoding = file.headers.get('content-encoding');
+      const sized = (!encoding || encoding.toLowerCase() === 'identity') && /^[1-9]\d*$/.test(size) && Number(size) <= ZIP_LIMIT;
       return new Response(body, {headers:{'Content-Type':'application/zip',
+        ...(sized ? {'X-Phira-Package-Bytes':size} : {}),
         'Content-Disposition':'attachment; filename="phira-' + id + '.zip"',
         'Cache-Control':'public, max-age=300', 'X-Content-Type-Options':'nosniff'}});
     }

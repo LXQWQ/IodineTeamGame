@@ -26,6 +26,24 @@ html, body {
 
 #app { position: relative; width: 100%; height: 100%; }
 
+#loadProgress:not([hidden]) {
+  position: absolute;
+  z-index: 4;
+  top: max(8px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  width: min(224px, calc(100% - 32px));
+  padding: 6px 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #101522;
+  pointer-events: none;
+}
+.load-progress-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; font-size: 12px; line-height: 16px; }
+#loadProgressDetail { color: #c3cede; font-variant-numeric: tabular-nums; }
+#loadProgressBar { display: block; width: 100%; height: 6px; margin-top: 3px; accent-color: var(--accent); }
+#loadProgress:not([hidden]) ~ #screen-menu { top: calc(max(8px, env(safe-area-inset-top)) + 45px); }
+#loadProgress:not([hidden]) ~ #screen-game .hud-right { margin-top: calc(max(8px, env(safe-area-inset-top)) + 38px); }
+
 .screen {
   position: absolute;
   inset: 0;

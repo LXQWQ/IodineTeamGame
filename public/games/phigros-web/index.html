@@ -15,6 +15,10 @@ if (location.origin === 'http://iodineteam.org') {
 </head>
 <body>
 <div id="app">
+  <div id="loadProgress" hidden>
+    <div class="load-progress-caption"><span id="loadProgressLabel" role="status"></span><span id="loadProgressDetail" aria-hidden="true"></span></div>
+    <progress id="loadProgressBar" aria-labelledby="loadProgressLabel"></progress>
+  </div>
 
   <!-- ===== 选曲 ===== -->
   <section class="screen on" id="screen-menu">

@@ -18,7 +18,7 @@
     if (url.protocol !== 'https:' || url.username || url.password || url.port || !cdns.includes(url.hostname)) throw new Error('无效的谱包地址');
     return url.href;
   }
-  async function get(url, signal, zip = false, directZip = false) {
+  async function get(url, signal, zip = false, directZip = false, onProgress) {
     const limit = (zip ? 20 : 1) * MiB;
     const ctrl = new AbortController();
     const abort = () => ctrl.abort();
@@ -41,13 +41,20 @@
       if (!r.body) throw new Offline('Phira 返回空响应');
       const oversized = () => { ctrl.abort(); throw new Error('Phira 响应超过大小限制'); };
       if (Number(r.headers.get('content-length')) > limit) oversized();
+      const encoding = r.headers.get('content-encoding');
+      const rawLength = (!directZip && r.headers.get('x-phira-package-bytes')) || r.headers.get('content-length');
+      let total = (!encoding || encoding.toLowerCase() === 'identity') && /^[1-9]\d*$/.test(rawLength)
+        && Number(rawLength) <= limit ? Number(rawLength) : null;
       const reader = r.body.getReader(), chunks = [];
       let size = 0;
+      if (!signal.aborted) onProgress?.(0, total);
       for (;;) {
         const {done, value} = await reader.read();
         if (done) break;
         if ((size += value.byteLength) > limit) oversized();
         chunks.push(value);
+        if (total !== null && size > total) total = null;
+        if (!signal.aborted) onProgress?.(size, total);
       }
       const data = new Blob(chunks, {type:zip ? 'application/zip' : 'application/json'});
       if (!zip) return JSON.parse(await data.text());
@@ -95,13 +102,14 @@
     if (!validId(id)) throw new Error('无效的谱面编号');
     return path + '/' + id + '/file';
   }
-  async function file(id, signal) {
+  async function file(id, signal, onProgress) {
     const resource = filePath(id);
     return via(signal, async origin => {
-      if (origin !== null) return get(origin + resource, signal, true);
+      if (!signal.aborted) onProgress?.(0, null);
+      if (origin !== null) return get(origin + resource, signal, true, false, onProgress);
       const row = await get(API + '/' + id, signal);
       if (row?.id !== id || !visible(row)) throw new Error('该谱面未公开');
-      return get(packageURL(row.file), signal, true, true);
+      return get(packageURL(row.file), signal, true, true, onProgress);
     });
   }
   window.PhiRoutes = {catalog,file,filePath};

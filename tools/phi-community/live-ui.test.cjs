@@ -13,7 +13,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 function element(tag) {
   return {
     tag, children:[], dataset:{}, handlers:{}, style:{setProperty(){}},
-    classList:{add(){},remove(){}}, setAttribute(){},
+    classList:{add(){},remove(){}}, setAttribute(){}, removeAttribute(name){ delete this[name]; },
     addEventListener(type, fn) { this.handlers[type] = fn; },
     fire(type) { this.handlers[type].call(this, {preventDefault(){}}); },
     append(...nodes) { for (const node of nodes) this.children.push(...(node.tag === 'fragment' ? node.children : [node])); },
@@ -178,6 +178,34 @@ test('policy errors, withheld charts, unsafe URLs and user abort do not try anot
   const {window} = setup(async () => { calls++; ctrl.abort(); throw new TypeError('cancelled'); });
   await assert.rejects(window.PhiRoutes.catalog(1,'',ctrl.signal), {name:'AbortError'});
   assert.equal(calls,1);
+});
+
+test('file progress counts received ZIP bytes, never metadata, and only reports a usable total', async () => {
+  for (const [headers,total] of [[{'Content-Length':'6'},6],[{},null],[{'Content-Length':'2','Content-Encoding':'gzip'},null]]) {
+    const calls = [];
+    const {window} = setup(async url => {
+      if (url !== track.file) return Response.json(track);
+      const body=new ReadableStream({start(c){c.enqueue(Uint8Array.of(80,75));c.enqueue(Uint8Array.of(3,4,1,2));c.close();}});
+      return Object.defineProperty(new Response(body,{headers}),'url',{value:url});
+    });
+    assert.equal((await window.PhiRoutes.file(5,new AbortController().signal,(...p)=>calls.push(p))).size,6);
+    assert.deepEqual(calls,[[0,null],[0,total],[2,total],[6,total]]);
+  }
+});
+
+test('a broken stream resets byte progress before reading another route', async () => {
+  const calls = [];
+  const {window} = setup(async url => {
+    if (url === api+'/5') return Response.json(track);
+    if (url === track.file) {
+      const body = new ReadableStream({start(c){c.enqueue(Uint8Array.of(80,75));},pull(c){c.error(new TypeError('interrupted'));}});
+      return Object.defineProperty(new Response(body,{headers:{'Content-Length':'6'}}),'url',{value:url});
+    }
+    return new Response(Uint8Array.of(80,75,3,4,5),{headers:{'X-Phira-Package-Bytes':'5'}});
+  });
+  const result=await window.PhiRoutes.file(5,new AbortController().signal,(...p)=>calls.push(p));
+  assert.equal(result.size,5);
+  assert.deepEqual(calls,[[0,null],[0,6],[2,6],[0,null],[0,5],[5,5]]);
 });
 
 test('recheck the final direct download URL before reading bytes', async () => {
