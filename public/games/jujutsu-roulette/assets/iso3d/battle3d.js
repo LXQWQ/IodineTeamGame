@@ -102,12 +102,31 @@
 
   function hostEl() { return document.getElementById('bfMap'); }
 
+  const crowdFrames=new Map();
+  function crowdFrame(role,variant,beat){
+    const key=role+variant+beat;if(crowdFrames.has(key))return crowdFrames.get(key);
+    const c=document.createElement('canvas');c.width=24;c.height=32;
+    const g=c.getContext('2d'),rect=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(x,y,w,h);};
+    const ink='#282832',coat=['#91996d','#b48074','#668b9c','#c2a56e'][variant];
+    if(role==='curse'){
+      rect(2,16,17,9,'#534362');rect(6,12,14,9,'#856d92');rect(15,8,4,7,'#6c5881');rect(18,5,3,7,'#a78fba');
+      rect(8,16,3,2,'#f4df89');rect(14,15,3,2,'#f4df89');rect(4,24,4,4+beat,ink);rect(12,24,5,5-beat,ink);
+    }else{
+      const odd=role==='changed';rect(7,19,4,10-beat,ink);rect(13,20,4,9+beat,ink);
+      rect(5,10,13,12,odd?'#637579':coat);rect(3,12,4,9,odd?'#849990':coat);
+      rect(17,12,odd?5:3,odd?14:8,odd?'#98a896':coat);
+      rect(8,3,odd?10:8,8,odd?'#a6bbaa':'#d3ac91');rect(7,2,9,3,ink);rect(14,6,2,1,ink);
+      if(!odd){rect(6,15,4,7,'#625547');rect(9,10,2,7,'#514643');}else rect(16,6,5,3,'#b6caba');
+    }
+    crowdFrames.set(key,c);return c;
+  }
+
   /** 2.5D 就绪后：隐藏 Pixi 平面地图与其缩放/相机按钮（保留「切换战场」） */
   function hideFlat(host) {
     try {
       var list = host.querySelectorAll('canvas');
       for (var i = 0; i < list.length; i++) {
-        if (list[i] !== M.canvas) list[i].style.visibility = 'hidden';
+        if (list[i] !== M.canvas && !list[i].matches('#chapterRadar,#chapterAtlasCanvas')) list[i].style.visibility = 'hidden';
       }
       var btns = document.querySelectorAll('.bf-map-zoom,.bf-map-cam');
       for (var k = 0; k < btns.length; k++) btns[k].style.display = 'none';
@@ -205,6 +224,58 @@
     if (BM.hoverCell) BM.hoverCell(cell.gx, cell.gy);
   }
 
+  function drawAimRange(a) {
+    const S=M.scene,P=S.P,ctx=S.ctx,zoom=S.getZoom(),scale=M.canvas.width/(P.width*zoom);
+    const sample={};
+    const project=(x,z)=>P.project(x+M.ox,0,z+M.oz,sample);
+    function vertex(x,z,first){
+      const s=project(x,z);
+      if(first)ctx.moveTo(s.x,s.y);else ctx.lineTo(s.x,s.y);
+    }
+    function polar(r,angle,first){
+      vertex(a.origin.x+r*Math.cos(angle),a.origin.z+r*Math.sin(angle),first);
+    }
+    function arc(r,start,end,first){
+      const n=Math.max(1,Math.ceil(Math.abs(end-start)/(Math.PI/48)));
+      for(let i=0;i<=n;i++)polar(r,start+(end-start)*i/n,first&&i===0);
+    }
+    ctx.save();ctx.setTransform(scale*zoom,0,0,scale*zoom,0,0);
+    ctx.beginPath();
+    vertex(-.5,-.5,true);vertex(a.cols-.5,-.5);vertex(a.cols-.5,a.rows-.5);vertex(-.5,a.rows-.5);
+    ctx.closePath();ctx.clip();
+    ctx.beginPath();
+    if(a.shape==='circle'){
+      arc(a.max,0,Math.PI*2,true);ctx.closePath();
+      if(a.min){arc(a.min,0,Math.PI*2,true);ctx.closePath();}
+    }else{
+      const half=a.shape==='line'?Math.asin(Math.min(a.width/a.max,1)):a.angle/2;
+      arc(a.max,a.dir-half,a.dir+half,true);
+      if(a.shape==='line'){
+        const w=Math.min(a.width,a.max);
+        polar(w,a.dir+Math.PI/2);
+        polar(w,a.dir-Math.PI/2);
+      }else if(a.min)arc(a.min,a.dir+half,a.dir-half,false);
+      else polar(0,a.dir);
+      ctx.closePath();
+      if(a.shape==='line'&&a.min){
+        ctx.save();
+        ctx.clip();
+        ctx.beginPath();arc(a.max,0,Math.PI*2,true);ctx.closePath();
+        arc(a.min,0,Math.PI*2,true);ctx.closePath();
+      }
+    }
+    ctx.fillStyle=a.casting?'rgba(255,194,96,.25)':'rgba(84,229,230,.22)';
+    ctx.strokeStyle=a.casting?'#ffcf74':'#7cf5ef';
+    ctx.lineWidth=2/zoom;ctx.fill('evenodd');ctx.stroke();
+    if(a.shape==='line'&&a.min)ctx.restore();
+    if(a.hit){
+      const s=project(a.hit.x,a.hit.z);
+      ctx.beginPath();ctx.ellipse(s.x,s.y,10/zoom,5/zoom,0,0,Math.PI*2);
+      ctx.strokeStyle='#f3fefc';ctx.lineWidth=2/zoom;ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   /* ---------------- 每帧 ---------------- */
   function loop(ts) {
     var dt = Math.min(0.05, (ts - (M.lastTs || ts)) / 1000); M.lastTs = ts;
@@ -239,11 +310,17 @@
     var visualDt = rt && !rt.active ? 0 : dt;
     var t = M.t += visualDt;
     var units = [];
+    var sh = zone === 'outer' ? eng.shell : null;
+    var shell = sh && sh.unit && sh.unit.alive && sh.unit.hp > 0 ? {
+      x: sh.x + M.ox, z: sh.y + M.oz, radius: sh.ballR || 2,
+      hp: sh.unit.hp, maxHp: sh.unit.maxHp
+    } : null;
     var now = performance.now();
     for (var i = 0; i < eng.units.length; i++) {
       var u = eng.units[i];
       if (!u || u.gx == null || u.gy == null) continue;
       if (u.hidden || (u.zone === 'inner' ? 'inner' : 'outer') !== zone) continue;
+      if(eng.cfg.chapter?.locked&&!u.isPlayer&&Math.hypot((u.fx??u.gx)-(p.fx??p.gx),(u.fz??u.gy)-(p.fz??p.gy))>32)continue;
       var ux = (u.fx != null ? u.fx : u.gx), uz = (u.fz != null ? u.fz : u.gy);
       var rec = M.lastPos[i] || (M.lastPos[i] = { gx: ux, gy: uz, face: 1, walkUntil: 0, hp: u.hp });
       if (rec.hp != null && u.hp < rec.hp - 0.5) {
@@ -251,6 +328,7 @@
         try { M.scene.addText('-' + Math.round(rec.hp - u.hp), ux + M.ox, uz + M.oz, u.side === 'enemy' ? '#fecaca' : '#bae6fd'); M.scene.shake(u.isPlayer ? 7 : 4); } catch (e) { }
       }
       rec.hp = u.hp;
+      if (u.shell) continue; // The barrier is rendered as a sphere, not a character token.
       if (Math.abs(rec.gx - ux) > 0.002 || Math.abs(rec.gy - uz) > 0.002) {
         var ddx = ux - rec.gx;
         if (Math.abs(ddx) > 0.002) rec.face = ddx < 0 ? -1 : 1;
@@ -282,7 +360,7 @@
         selected: i === sel,
         dead: !u.alive,
         hp: u.hp, maxHp: u.maxHp,
-        image: art ? frameFor(art, u.alive ? (walking ? 'walk' : 'idle') : 'down', t) : null,
+        image: u._worldPopulation?crowdFrame(u._worldPopulation,i%4,walking?(t*6|0)%2:0):art ? frameFor(art, u.alive ? (walking ? 'walk' : 'idle') : 'down', t) : null,
         face: rec.face,
         walking: walking,
         twoStep: !!(art && art.twoStep),
@@ -305,23 +383,63 @@
       if (uu.x < minx) minx = uu.x; if (uu.x > maxx) maxx = uu.x;
       if (uu.z < minz) minz = uu.z; if (uu.z > maxz) maxz = uu.z;
     }
+    if (shell) {
+      // Include the shell even when there are no fighters left outside.
+      aliveN++;
+      minx = Math.min(minx, shell.x); maxx = Math.max(maxx, shell.x);
+      minz = Math.min(minz, shell.z); maxz = Math.max(maxz, shell.z);
+    }
     var px = (p.fx != null ? p.fx : p.gx) + M.ox, pz = (p.fz != null ? p.fz : p.gy) + M.oz;
     var cx = aliveN ? (minx + maxx) / 2 : px;
     var cz = aliveN ? (minz + maxz) / 2 : pz;
     var span = aliveN ? ((maxx - minx) + (maxz - minz)) : 8;
+    if(eng.cfg.chapter&&zone==='outer'){cx=px;cz=pz;span=18;}
     var zTarget = Math.min(1.0, Math.max(0.5, Math.min(hw / (span * 30 + 280), hh / (span * 15 + 220))));
+    if (eng.cfg.chapter && zone==='outer') zTarget=Math.max(.34,Math.min(.64,hw/1120,hh/640));
+    var shellRadius = shell ? M.scene.P.groundR(shell.radius) : 0;
+    if (shellRadius) zTarget = Math.max(.25, Math.min(zTarget, hw / (2 * shellRadius + 48), hh / (2 * shellRadius + 88)));
     if (Math.abs(zTarget - M.scene.getZoom()) > 0.035) M.scene.setZoom(zTarget);
     M.scene.setCamera(cx, cz);
+    if (shellRadius) {
+      var proj = M.scene.P, base = proj.project(shell.x, 0, shell.z, {});
+      // Distant fighters can bias the battlefield camera to one side. Keep the
+      // whole shell and its durability bar in frame, without shrinking the world object.
+      var margin = 16 / M.scene.getZoom();
+      var sx = Math.max(shellRadius + margin, Math.min(proj.width - shellRadius - margin, base.x));
+      var sy = base.y - shellRadius * .95;
+      var fitY = Math.max(shellRadius + margin, Math.min(proj.height - shellRadius - margin, sy));
+      proj.ox += sx - base.x;
+      proj.oy += fitY - sy;
+    }
     var grid = eng.bfGrid(zone);
     var domains = eng.units.filter(function (u) { return u.alive && u.domainField && (u.zone === 'inner' ? 'inner' : 'outer') === zone; });
     var inner = zone === 'inner' ? { x: M.ox - 0.5, z: M.oz - 0.5, cols: grid.cols, rows: grid.rows,
       name: domains.map(function (u) { return u.domainField.name; }).join(' / ') || '领域内世界',
-      palette: grid.palette, centerArt: grid.centerArt, decorKind: grid.decorKind, cells: grid.cells } : null;
-    M.scene.draw({ units: units, inner: inner, domains: domains.map(function (u) {
+      palette: grid.palette, motif: grid.motif, centerArt: grid.centerArt, cells: grid.cells } : null;
+    const wardRings = rt ? BattleRT.wardVisuals(zone) : [];
+    const wardGround = wardRings.length && grid ? {
+      bounds: { x: M.ox - .5, z: M.oz - .5, cols: grid.cols, rows: grid.rows },
+      rings: wardRings.map(w => ({ ...w, x: w.x + M.ox, z: w.z + M.oz }))
+    } : null;
+    M.scene.draw({ units: units, inner: inner, terrain: zone==='outer'?(eng.cfg.chapter?.scene?.terrain||eng.cfg.chapter?.terrain):null, camera:{x:cx,z:cz}, shell: shell, wardGround: wardGround, domains: domains.map(function (u) {
       return { x: (u.fx == null ? u.gx : u.fx) + M.ox, z: (u.fz == null ? u.gy : u.fz) + M.oz,
-        radius: u.domainField.open ? 25 : 8, color: u.side === 'enemy' ? '#fa707b' : '#a795f0' };
+        motif: u.domainField.visualMotif, projected: u.domainField.open || !u.domainField.shell,
+        radius: u.domainField.open ? Math.hypot(grid.cols,grid.rows) : 8, color: u.side === 'enemy' ? '#fa707b' : '#a795f0' };
     }) }, visualDt);
 
+    const aim=rt&&BattleRT.attackPreview(zone);
+    if(aim)drawAimRange(aim);
+    if(eng.cfg.chapter&&zone==='outer'){
+      var ctx=M.scene.ctx,proj=M.scene.P;
+      for(var mark of eng.cfg.chapter.points){
+        if(eng.cfg.chapter.isDone(mark))continue;
+        var p0=proj.project(mark.x+M.ox,.3,mark.z+M.oz,{});
+        if(p0.x<8||p0.y<8||p0.x>proj.width-8||p0.y>proj.height-8)continue;
+        ctx.save();ctx.lineWidth=2;ctx.strokeStyle=mark.kind==='fight'?'#ffbc96':'#90dbc8';ctx.fillStyle='#22191e';
+        ctx.beginPath();ctx.moveTo(p0.x,p0.y-11);ctx.lineTo(p0.x+8,p0.y-20);ctx.lineTo(p0.x,p0.y-29);ctx.lineTo(p0.x-8,p0.y-20);ctx.closePath();ctx.fill();ctx.stroke();
+        ctx.font='13px sans-serif';ctx.textAlign='center';ctx.strokeStyle='#140e13';ctx.lineWidth=3;ctx.strokeText(mark.label,p0.x,p0.y-34);ctx.fillStyle='#f9eee4';ctx.fillText(mark.label,p0.x,p0.y-34);ctx.restore();
+      }
+    }
     M.raf = requestAnimationFrame(loop);
   }
 
