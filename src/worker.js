@@ -357,9 +357,12 @@ async function callAI(env, puzzle, userMessage, history, model) {
   };
 }
 
+import { servePhira } from './phira.mjs';
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/phira/')) return servePhira(request);
 
     // /api/chat → AI 调度
     if (url.pathname === '/api/chat' && request.method === 'POST') {

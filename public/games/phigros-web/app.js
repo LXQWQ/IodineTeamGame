@@ -21,6 +21,7 @@
     chart: null,
     importedTracks: [],
     community: null,
+    liveTrack: null,
     audio: null,
     render: null,
     t: 0,
@@ -65,6 +66,80 @@
   const LEVELS = { ez: [1, 66, 'Barbarianerman'], hd: [6, 393, '阿爽 fixed by Clutter'], in: [12, 729, 'Barbarianerman vs. NerSAN'] };
   const songDir = './tracks/glaciaxion/';
   const library = {manifest:null, page:0, rendered:-1, request:null, retry:null};
+  const live = {page:1, query:'', request:null, retry:null, loaded:false, pageLabel:''};
+  function liveMessage(text, retry) {
+    $('#liveStatus').textContent = text;
+    live.retry = retry || null;
+    $('#liveRetry').hidden = !retry;
+  }
+  function liveFile(id) { return '/api/phira/charts/' + id + '/file'; }
+  function trackButton(track, select) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'community-track';
+    const title = document.createElement('strong'), by = document.createElement('small'), diff = document.createElement('span');
+    title.textContent = track.title;
+    by.textContent = [track.artist, track.charter && '谱师：' + track.charter].filter(Boolean).join(' · ');
+    diff.textContent = communityLevel(track);
+    button.append(title,by,diff);
+    button.addEventListener('click', select);
+    return button;
+  }
+  async function loadLivePage(page, query) {
+    if (live.request) live.request.abort();
+    const control = live.request = new AbortController();
+    const signal = control.signal;
+    const again = () => loadLivePage(page, query);
+    live.page = page;
+    live.query = query;
+    live.loaded = false;
+    const list = $('#liveTracks');
+    list.replaceChildren();
+    $('#livePrev').disabled = $('#liveNext').disabled = true;
+    $('#liveCancel').hidden = false;
+    liveMessage('正在读取 Phira 曲库…');
+    try {
+      const params = new URLSearchParams({page:String(page)});
+      if (query) params.set('q',query);
+      const res = await fetch('/api/phira/charts?' + params, {signal});
+      if (!res.ok) throw new Error('曲库暂不可用（HTTP ' + res.status + '）');
+      const data = await res.json();
+      if (signal.aborted) return;
+      if (!Array.isArray(data.tracks) || typeof data.hasMore !== 'boolean') throw new Error('曲库返回了无效的目录');
+      const rows = document.createDocumentFragment();
+      for (const track of data.tracks) {
+        if (!Number.isSafeInteger(track.id) || track.id <= 0) throw new Error('无效的谱面编号');
+        const row = document.createElement('div');
+        row.className = 'live-row';
+        const play = trackButton(track, () => {
+          S.liveTrack = track;
+          startTrack('phira-' + track.id);
+        });
+        play.dataset.phiraId = String(track.id);
+        play.setAttribute('aria-label', '尝试演奏：' + track.title);
+        const download = document.createElement('a');
+        download.href = liveFile(track.id);
+        download.download = 'phira-' + track.id + '.zip';
+        download.textContent = '下载原包';
+        download.setAttribute('aria-label', '下载原包：' + track.title);
+        row.append(play, download);
+        rows.appendChild(row);
+      }
+      list.appendChild(rows);
+      live.loaded = true;
+      live.pageLabel = data.tracks.length ? '第 ' + page + ' 页 · 本页 ' + data.tracks.length + ' 张谱面' : (query ? '没有匹配的谱面' : '本页暂无谱面');
+      liveMessage(live.pageLabel);
+      $('#liveNext').disabled = !data.hasMore;
+    } catch (err) {
+      if (live.request === control) liveMessage(signal.aborted ? '已取消读取' : err.message, again);
+    } finally {
+      if (live.request === control) {
+        live.request = null;
+        $('#livePrev').disabled = page <= 1;
+        $('#liveCancel').hidden = true;
+      }
+    }
+  }
   function libraryMessage(text, retry) {
     $('#communityStatus').textContent = text;
     library.retry = retry || null;
@@ -92,19 +167,11 @@
       const tracks = await window.PhiCommunity.page(catalog.pages[n],signal);
       if (signal.aborted) return;
       for (const track of tracks) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'community-track';
-        button.dataset.communityId = String(track.id);
-        const title = document.createElement('strong'), by = document.createElement('small'), difficulty = document.createElement('span');
-        title.textContent = track.title;
-        by.textContent = [track.artist, track.charter && '谱师：' + track.charter].filter(Boolean).join(' · ');
-        difficulty.textContent = communityLevel(track);
-        button.append(title,by,difficulty);
-        button.addEventListener('click', () => {
+        const button = trackButton(track, () => {
           S.community = track;
           startTrack('community-' + track.id);
         });
+        button.dataset.communityId = String(track.id);
         list.appendChild(button);
       }
       library.rendered = n;
@@ -220,11 +287,14 @@
     const round = S.round;
     const local = S.importedTracks.find(function (track) { return track.id === id; });
     const community = S.community && id === 'community-' + S.community.id ? S.community : null;
+    const online = S.liveTrack && id === 'phira-' + S.liveTrack.id ? S.liveTrack : null;
+    const listed = online || community;
     const key = id.startsWith('glaciaxion-') && id.slice('glaciaxion-'.length);
     const m = key ? { title: 'Glaciaxion', artist: 'SunsetRay', diff: key.toUpperCase(), level: LEVELS[key][0], bpm: 140, color: '#f2d68a', artwork: $('#glaciaxionArt') }
-      : community ? {title:community.title,artist:community.artist,diff:communityLevel(community),level:null,bpm:community.bpm || 120,color:'#e2c788'}
+      : listed ? {title:listed.title,artist:listed.artist,diff:communityLevel(listed),level:null,bpm:listed.bpm || 120,color:'#e2c788'}
       : local ? local.meta : TRACK_META[id];
     S.meta = m;
+    if (online) liveMessage(live.pageLabel);
     if (community && library.manifest) {
       libraryMessage('第 ' + (library.page+1) + ' / ' + library.manifest.pages.length + ' 页 · 共 ' + library.manifest.total + ' 张谱面');
     }
@@ -260,6 +330,18 @@
         if (round !== S.round) return;
         chart = window.PhiJSON.parse(assets[0], m);
         file = assets[1];
+      } else if (online) {
+        S.load = new AbortController();
+        const signal = S.load.signal;
+        $('#hudDiff').textContent = '正在下载并解析 Phira 谱包';
+        const res = await fetch(liveFile(online.id), {signal});
+        if (!res.ok) throw new Error('谱包下载失败（HTTP ' + res.status + '）');
+        const pack = await window.PhiLivePack.readResponse(res, signal);
+        if (round !== S.round) return;
+        chart = pack.chart;
+        m.bpm = chart.meta.bpm;
+        file = pack.audio;
+        $('#hudDiff').textContent = '正在解码音乐';
       } else if (community) {
         S.load = new AbortController();
         const signal = S.load.signal;
@@ -295,7 +377,8 @@
     } catch (err) {
       if (round !== S.round) return;
       backToMenu();
-      if (community) libraryMessage(community.title + '：' + err.message, () => startTrack(id));
+      if (online) liveMessage(online.title + '：' + err.message + '。也可下载原包，在 Phira 中打开。', () => startTrack(id));
+      else if (community) libraryMessage(community.title + '：' + err.message, () => startTrack(id));
       else window.alert('无法开始演奏：' + err.message);
     }
   }
@@ -536,6 +619,19 @@
 
   /* ---------- 按钮 ---------- */
   function bindButtons() {
+    $('#liveLibrary').addEventListener('toggle', function () {
+      if (this.open) {
+        if (!live.loaded && !live.request) loadLivePage(live.page, live.query);
+      } else if (live.request) live.request.abort();
+    });
+    $('#liveSearch').addEventListener('submit', ev => {
+      ev.preventDefault();
+      loadLivePage(1, $('#liveQuery').value.trim());
+    });
+    $('#livePrev').addEventListener('click', () => loadLivePage(live.page-1, live.query));
+    $('#liveNext').addEventListener('click', () => loadLivePage(live.page+1, live.query));
+    $('#liveRetry').addEventListener('click', () => { if (live.retry) live.retry(); });
+    $('#liveCancel').addEventListener('click', () => { if (live.request) live.request.abort(); });
     $('#communityLibrary').addEventListener('toggle', function () {
       if (this.open) {
         if (library.rendered < 0) loadCommunityPage(library.page);

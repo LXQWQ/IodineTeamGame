@@ -1,5 +1,14 @@
 # Phira 社区谱静态同步
 
+网页版默认提供实时公开曲库，不需要事先镜像全部谱包。打开 **Phira 在线曲库**，按曲名搜索并选曲；兼容的 PEC、JSON v3 可直接演奏，也可下载原 ZIP。在 PowerShell 中同样可以操作：
+
+```powershell
+curl.exe -fsS -G "https://iteamgame.dpdns.org/api/phira/charts" --data-urlencode "q=Aleph" --data-urlencode "page=1"
+curl.exe -fL "https://iteamgame.dpdns.org/api/phira/charts/5/file" -o "phira-5.zip"
+```
+
+列表使用从 1 开始的页码，响应中的 `hasMore` 表示还有下一页，`tracks[].id` 可替换下载 URL 中的 5。接口匿名读取 Phira 的公开、已审核谱面，不携带客户端账号；单包上限 20 MiB。不受支持的谱面格式（例如 RPE）可以下载符合大小限制的 ZIP，但不能在本站演奏。下述静态同步器用于单独收录少量备用曲目。
+
 从 [Phira 社区曲库](https://phira.moe/chart) 的公开 JSON 列表按 ID 排序、逐页读取。只处理公开且审核通过的条目；一张谱及其原曲是一个条目。同名多谱不会按歌名合并。
 
 从部署仓库根目录运行（Python 3.10+、Node.js、curl 8.4+）：

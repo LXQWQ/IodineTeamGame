@@ -46,8 +46,25 @@
           <button type="button" class="btn primary" id="startFeatured">开始演奏</button>
         </div>
       </section>
+      <details id="liveLibrary">
+        <summary>Phira 在线曲库</summary>
+        <form id="liveSearch" class="library-controls" role="search">
+          <input type="search" id="liveQuery" maxlength="100" aria-label="搜索 Phira 谱面" placeholder="搜索谱面名称" autocomplete="off">
+          <button type="submit">搜索</button>
+        </form>
+        <div class="library-head">
+          <span id="liveStatus" role="status"></span>
+          <div class="library-controls">
+            <button type="button" id="liveRetry" hidden>重试</button>
+            <button type="button" id="liveCancel" hidden>取消</button>
+            <button type="button" id="livePrev" aria-label="上一页" title="上一页" disabled>←</button>
+            <button type="button" id="liveNext" aria-label="下一页" title="下一页" disabled>→</button>
+          </div>
+        </div>
+        <div id="liveTracks"></div>
+      </details>
       <details id="communityLibrary">
-        <summary>社区谱面</summary>
+        <summary>社区谱面 · 站内曲库</summary>
         <div class="library-head">
           <span id="communityStatus" aria-live="polite"></span>
           <div class="library-controls">
@@ -117,6 +134,7 @@
 <script src="./phi-json.js"></script>
 <script src="./community.js"></script>
 <script src="./phira-folder.js"></script>
+<script src="./live-pack.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
