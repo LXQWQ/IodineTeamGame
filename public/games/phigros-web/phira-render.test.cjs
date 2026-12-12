@@ -41,6 +41,12 @@ test('real atlas geometry, shared retry, rotated Hold/MH, FX frames and HUD', as
     rn.hitFx(100,150,'miss'); assert.equal(rn.rings.length,1);
     rn.updateFx(.25);rn.drawFx();
     assert.deepEqual(drawn('hit_fx.png')[0].slice(2,6),[500,375,125,125]);
+    const squares=calls.filter(([fn])=>fn==='fillRect').slice(-4);
+    assert.equal(squares.length,4);
+    rn.rings[0].squares.forEach((s,i)=>{
+      const edge=.9*rn.view.halfW/88*s.size;
+      assert.equal(squares[i][3],edge); assert.equal(squares[i][4],edge);
+    });
     rn.drawHud(4,null,123,{auto:true,chart,t:2});
     assert(calls.some(([fn,s])=>fn==='fillText'&&s==='0000123'));
     assert(calls.some(([fn,s])=>fn==='fillText'&&s==='AUTOPLAY'));

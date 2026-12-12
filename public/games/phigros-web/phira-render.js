@@ -140,7 +140,7 @@
         c.fillStyle=rgb;
         for (const s of fx.squares) {
           const t=Math.min(fx.life,s.speed/6), dist=(s.speed*t-3*t*t)*scale;
-          const size=.9*scale/44*s.size;
+          const size=.9*scale/88*s.size;
           c.fillRect(fx.x+s.dx*dist-size/2,fx.y+s.dy*dist-size/2,size,size);
         }
         c.restore();
