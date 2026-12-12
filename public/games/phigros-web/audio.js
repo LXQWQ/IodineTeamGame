@@ -71,28 +71,25 @@
     this.timer = null;
     this.track = null;
     this.bufferSource = null;
+    this.decodedBuffer = null;
     this.fileMode = false;
     this.fileDuration = 0;
-    this.fileGeneration = 0;
+    this.generation = 0;
     this.startAt = 0;       // 曲目 0 秒对应的 AudioContext 时间
     this.cursorBar = 0;     // 已排程到第几小节（按 16 分音符推进）
     this.step = 0;          // 全局 16 分音符序号
     this.muted = false;
     this.volume = 0.8;
-    this.paused = false;    // 主动暂停时不要被 ensure() 意外唤醒
+    this.paused = false;
   }
 
   AudioEngine.prototype.ensure = function () {
-    if (this.ctx) {
-      // 主动暂停期间保持 suspend，否则时间轴会被唤醒
-      if (this.ctx.state === 'suspended' && !this.paused) this.ctx.resume();
-      return this.ctx;
-    }
+    if (this.ctx) return this.ctx;
     const AC = root.AudioContext || root.webkitAudioContext;
     if (!AC) return null;
     const ctx = new AC({ latencyHint: 'interactive' });
     const master = ctx.createGain();
-    master.gain.value = this.volume;
+    master.gain.value = this.muted ? 0 : this.volume;
     // 轻微压缩，避免多声部叠加爆音
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
@@ -102,24 +99,31 @@
     comp.release.value = 0.12;
     master.connect(comp);
     comp.connect(ctx.destination);
-
-    const music = ctx.createGain();
-    music.gain.value = 0.9;
-    music.connect(master);
-    const sfx = ctx.createGain();
-    sfx.gain.value = 0.5;
-    sfx.connect(master);
-
     this.ctx = ctx;
     this.master = master;
+    return ctx;
+  };
+
+  AudioEngine.prototype.beginSession = function () {
+    this.stop();
+    const ctx = this.ensure();
+    if (!ctx) return null;
+    const music = ctx.createGain();
+    music.gain.value = 0.9;
+    music.connect(this.master);
+    const sfx = ctx.createGain();
+    sfx.gain.value = 0.5;
+    sfx.connect(this.master);
     this.musicGain = music;
     this.sfxGain = sfx;
+    const p = ctx.resume();
+    if (p && p.catch) p.catch(function () {});
     return ctx;
   };
 
   AudioEngine.prototype.setVolume = function (v) {
     this.volume = Math.max(0, Math.min(1, v));
-    if (this.master) this.master.gain.value = this.volume;
+    if (this.master) this.master.gain.value = this.muted ? 0 : this.volume;
   };
 
   AudioEngine.prototype.mute = function (on) {
@@ -223,7 +227,7 @@
     if (!ctx) return;
     const out = ctx.createGain();
     out.connect(dest || this.musicGain);
-    const gv = gain == null ? 0.5 : gain;
+    let gv = gain == null ? 0.5 : gain;
 
     let type = 'sawtooth', detune = 0, lp = 2600, attack = 0.006, release = 0.22, q = 1;
     if (timbre === 'bass') { type = 'square'; lp = 620; attack = 0.004; release = 0.10; gv *= 0.9; }
@@ -260,8 +264,7 @@
 
   /* ---------- 曲目调度 ---------- */
   AudioEngine.prototype.startTrack = function (id, overrides) {
-    this.stop();
-    const ctx = this.ensure();
+    const ctx = this.beginSession();
     if (!ctx) return null;
     this.track = Object.assign({}, TRACKS[id] || TRACKS.neon, overrides || {});
     this.trackId = id;
@@ -271,19 +274,19 @@
     this.cursorBar = 0;
     this.paused = false;
     this.startAt = ctx.currentTime + 0.35;   // 留 350ms 缓冲，等第一帧渲染
-    const self = this;
-    this.timer = setInterval(function () { self.schedule(); }, SCAN_MS);
-    this.schedule();
+    this.startScheduler();
     return this.track;
   };
 
   AudioEngine.prototype.startFileTrack = function (file, bpm) {
-    this.stop();
-    const ctx = this.ensure();
+    if (!file || typeof file.arrayBuffer !== 'function') {
+      this.stop();
+      return Promise.reject(new Error('Audio file is invalid'));
+    }
+    const ctx = this.beginSession();
     if (!ctx) return Promise.reject(new Error('Web Audio is unavailable'));
-    if (!file || typeof file.arrayBuffer !== 'function') return Promise.reject(new Error('Audio file is invalid'));
 
-    const generation = ++this.fileGeneration;
+    const generation = this.generation;
     this.fileMode = true;
     this.trackId = 'local-file';
     this.track = { bpm: Number(bpm) > 0 ? Number(bpm) : 120, bars: 1, beatsPerBar: 4 };
@@ -292,37 +295,64 @@
     this.paused = false;
     this.startAt = Infinity;
 
-    return Promise.resolve().then(function () { return file.arrayBuffer(); })
-      .then(function (data) { return ctx.decodeAudioData(data.slice(0)); })
+    return Promise.resolve().then(() => generation === this.generation ? file.arrayBuffer() : null)
+      .then((data) => generation === this.generation ? ctx.decodeAudioData(data) : null)
       .then((buffer) => {
-        if (generation !== this.fileGeneration || !this.fileMode) return null;
+        if (generation !== this.generation) return null;
         this.fileDuration = buffer.duration;
         this.track.bars = Math.max(1, Math.ceil(buffer.duration / (60 / this.track.bpm * this.track.beatsPerBar)));
-        this.startAt = ctx.currentTime + 0.35;
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(this.musicGain);
-        source.start(this.startAt);
-        this.bufferSource = source;
+        this.decodedBuffer = buffer;
+        this.startDecodedBuffer();
         return buffer.duration;
       })
       .catch((error) => {
-        if (generation === this.fileGeneration) this.stop();
+        if (generation !== this.generation) return null;
+        this.stop();
         throw error;
       });
   };
 
+  AudioEngine.prototype.startDecodedBuffer = function () {
+    if (!this.fileMode || this.paused || !this.decodedBuffer) return;
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.decodedBuffer;
+    this.decodedBuffer = null;
+    source.connect(this.musicGain);
+    source.onended = () => {
+      source.disconnect();
+      if (this.bufferSource === source) this.bufferSource = null;
+    };
+    this.startAt = this.ctx.currentTime + 0.35;
+    this.bufferSource = source;
+    source.start(this.startAt);
+  };
+
+  AudioEngine.prototype.startScheduler = function () {
+    if (this.paused || !this.track || this.fileMode || this.timer !== null || this.step >= this.totalSteps()) return;
+    const generation = this.generation;
+    this.timer = setInterval(() => {
+      if (generation === this.generation) this.schedule();
+    }, SCAN_MS);
+    this.schedule();
+  };
+
   AudioEngine.prototype.stopScheduler = function () {
-    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    if (this.timer !== null) { clearInterval(this.timer); this.timer = null; }
   };
 
   AudioEngine.prototype.stop = function () {
-    this.fileGeneration++;
+    this.generation++;
     this.stopScheduler();
     if (this.bufferSource) {
       try { this.bufferSource.stop(); } catch (e) { /* source may have ended */ }
+      this.bufferSource.disconnect();
+      this.bufferSource.onended = null;
       this.bufferSource = null;
     }
+    this.decodedBuffer = null;
+    if (this.musicGain) this.musicGain.disconnect();
+    if (this.sfxGain) this.sfxGain.disconnect();
+    this.musicGain = this.sfxGain = null;
     this.fileMode = false;
     this.fileDuration = 0;
     this.paused = false;
@@ -336,7 +366,7 @@
    * 只需在暂停时停掉调度器省电，恢复时重新起调度。
    */
   AudioEngine.prototype.pause = function () {
-    if (!this.ctx || this.paused) return false;
+    if (!this.ctx || !this.track || this.paused) return false;
     this.paused = true;
     this.stopScheduler();
     const p = this.ctx.suspend();
@@ -345,15 +375,13 @@
   };
 
   AudioEngine.prototype.resume = function () {
-    if (!this.ctx || !this.paused) return false;
+    if (!this.ctx || !this.track || !this.paused) return false;
     this.paused = false;
-    const self = this;
-    const restart = function () {
-      if (!self.track || self.paused) return;
-      if (!self.fileMode && !self.timer) {
-        self.timer = setInterval(function () { self.schedule(); }, SCAN_MS);
-      }
-      self.schedule();
+    const generation = this.generation;
+    const restart = () => {
+      if (generation !== this.generation || !this.track || this.paused) return;
+      if (this.fileMode) this.startDecodedBuffer();
+      else this.startScheduler();
     };
     const p = this.ctx.resume();
     if (p && p.then) p.then(restart, restart);
@@ -364,7 +392,7 @@
   // 曲内时间（秒）；配合 offset 使用
   AudioEngine.prototype.now = function () {
     if (!this.ctx || !this.track) return 0;
-    if (this.fileMode && !this.bufferSource) return -1;
+    if (this.fileMode && !Number.isFinite(this.startAt)) return -1;
     return this.ctx.currentTime - this.startAt;
   };
 
@@ -393,7 +421,7 @@
   };
 
   AudioEngine.prototype.schedule = function () {
-    if (!this.ctx || !this.track || this.fileMode) return;
+    if (!this.ctx || !this.track || this.fileMode || this.paused) return;
     const t = this.track;
     const sd = this.stepDur();
     const horizon = this.ctx.currentTime + LOOKAHEAD;
@@ -405,7 +433,7 @@
       this.renderStep(this.step, when);
       this.step++;
     }
-    if (this.step >= total && this.timer) this.stopScheduler();
+    if (this.step >= total) this.stopScheduler();
   };
 
   // 单个 16 分音符位置上的所有声部
@@ -418,9 +446,6 @@
     const sub = inBar % 4;
 
     const chordDeg = t.prog[bar % t.prog.length];
-    const root = scaleNote(t.scale, chordDeg, t.key);
-    const third = scaleNote(t.scale, chordDeg + 2, t.key);
-    const fifth = scaleNote(t.scale, chordDeg + 4, t.key);
     const sd = this.stepDur();
 
     /* --- 鼓 --- */
@@ -447,19 +472,19 @@
     /* --- 贝斯 --- */
     const b = t.bass;
     if (b === 'roll') {
-      if (sub === 0 || sub === 3) this.tone(when, freq(root + '2'), sd * 0.9, 'bass', 0.5);
-      if (sub === 2 && bar % 2 === 1) this.tone(when, freq(third + '2'), sd * 0.7, 'bass', 0.34);
+      if (sub === 0 || sub === 3) this.tone(when, freq(scaleNote(t.scale, chordDeg, 2)), sd * 0.9, 'bass', 0.5);
+      if (sub === 2 && bar % 2 === 1) this.tone(when, freq(scaleNote(t.scale, chordDeg + 2, 2)), sd * 0.7, 'bass', 0.34);
     } else { // octave
-      if (sub === 0) this.tone(when, freq(root + '2'), sd * 1.6, 'bass', 0.52);
-      if (sub === 2) this.tone(when, freq(root + '3'), sd * 0.8, 'bass', 0.36);
+      if (sub === 0) this.tone(when, freq(scaleNote(t.scale, chordDeg, 2)), sd * 1.6, 'bass', 0.52);
+      if (sub === 2) this.tone(when, freq(scaleNote(t.scale, chordDeg, 3)), sd * 0.8, 'bass', 0.36);
     }
 
     /* --- Pad：每小节头 --- */
     if (t.pad && isBarStart) {
       const barsLeft = 1;
-      this.tone(when, freq(root + '4'), sd * 14 * barsLeft, 'pad', 0.20);
-      this.tone(when, freq(third + '4'), sd * 14 * barsLeft, 'pad', 0.16);
-      this.tone(when, freq(fifth + '4'), sd * 14 * barsLeft, 'pad', 0.16);
+      this.tone(when, freq(scaleNote(t.scale, chordDeg, 4)), sd * 14 * barsLeft, 'pad', 0.20);
+      this.tone(when, freq(scaleNote(t.scale, chordDeg + 2, 4)), sd * 14 * barsLeft, 'pad', 0.16);
+      this.tone(when, freq(scaleNote(t.scale, chordDeg + 4, 4)), sd * 14 * barsLeft, 'pad', 0.16);
     }
 
     /* --- Arp：8 分音符琶音 --- */
@@ -485,9 +510,14 @@
 
   /* ---------- 打击音效（打 Note 时）---------- */
   AudioEngine.prototype.sfx = function (kind) {
-    const ctx = this.ensure();
-    if (!ctx) return;
+    const ctx = this.ctx;
+    if (!ctx || !this.sfxGain || this.paused) return;
     const t = ctx.currentTime + 0.001;
+    if (kind === 'perfect') {
+      this.tone(t, 1568, 0.03, 'bell', 0.5, this.sfxGain);
+      this.tone(t + 0.012, 2349, 0.05, 'bell', 0.36, this.sfxGain);
+      return;
+    }
     const g = ctx.createGain();
     g.connect(this.sfxGain);
 
@@ -500,9 +530,6 @@
       g.gain.exponentialRampToValueAtTime(0.34, t + 0.002);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
       o.connect(g); o.start(t); o.stop(t + 0.09);
-    } else if (kind === 'perfect') {
-      this.tone(t, 1568, 0.03, 'bell', 0.5, this.sfxGain);
-      this.tone(t + 0.012, 2349, 0.05, 'bell', 0.36, this.sfxGain);
     } else if (kind === 'flick') {
       const n = this.noiseSource(0.10);
       const bp = ctx.createBiquadFilter();

@@ -26,6 +26,11 @@
     lastWall: 0,
     score: 0,
     auto: false,
+    usedAuto: false,
+    meta: null,
+    round: 0,
+    frame: null,
+    load: null,
     hiddenPause: false,
     failGuard: 0
   };
@@ -56,8 +61,19 @@
     solstice: { title: 'SOLSTICE BREAKER', artist: 'Iodine Studio', diff: 'Insane+', level: 15, bpm: 186, color: '#ffd166', desc: '至日破晓 · 186 BPM 高速流，Hold 与 Flick 混排，15 级硬核' }
   };
   const ORDER = ['neon', 'prism', 'solstice'];
+  const LEVELS = { ez: [1, 66, 'Barbarianerman'], hd: [6, 393, '阿爽 fixed by Clutter'], in: [12, 729, 'Barbarianerman vs. NerSAN'] };
+  const songDir = './tracks/glaciaxion/';
+  let difficulty = 'ez';
+  function featuredId() { return 'glaciaxion-' + difficulty; }
+  function featuredStats() {
+    const level = LEVELS[difficulty], record = loadScores()[featuredId()];
+    $('#featuredStats').textContent = level[1] + ' NOTES · Chart: ' + level[2] +
+      (record ? ' · BEST ' + String(record.score).padStart(7, '0') : '');
+    $$('[data-difficulty]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.difficulty === difficulty)));
+  }
 
   function buildMenu() {
+    featuredStats();
     const grid = $('#trackGrid');
     const scores = loadScores();
     grid.innerHTML = '';
@@ -114,55 +130,87 @@
   }
 
   /* ---------- 开始 ---------- */
-  function startTrack(id) {
+  function endRound() {
+    S.round++;
+    if (S.frame !== null) cancelAnimationFrame(S.frame);
+    S.frame = null;
+    if (S.load) S.load.abort();
+    S.load = null;
+    if (S.audio) S.audio.stop();
+    S.hiddenPause = false;
+    $('#pauseMask').classList.remove('on');
+  }
+
+  function queueFrame() {
+    if (S.frame === null && S.state === 'playing' && !S.hiddenPause) {
+      S.frame = requestAnimationFrame(function (now) { S.frame = null; loop(now); });
+    }
+  }
+
+  async function getAsset(path, kind, signal) {
+    const response = await fetch(songDir + path, { signal: signal });
+    if (!response.ok) throw new Error(path + ': HTTP ' + response.status);
+    return response[kind]();
+  }
+
+  async function startTrack(id) {
+    endRound();
+    const round = S.round;
     const local = S.importedTracks.find(function (track) { return track.id === id; });
-    const m = local ? local.meta : TRACK_META[id];
+    const key = id.startsWith('glaciaxion-') && id.slice('glaciaxion-'.length);
+    const m = key ? { title: 'Glaciaxion', artist: 'SunsetRay', diff: key.toUpperCase(), level: LEVELS[key][0], bpm: 140, color: '#f2d68a', artwork: $('#glaciaxionArt') } : local ? local.meta : TRACK_META[id];
+    S.meta = m;
     document.documentElement.style.setProperty('--accent', m.color);
     $('#hudTitle').textContent = m.title;
     $('#hudDiff').textContent = m.diff + ' Lv.' + m.level;
 
     S.trackId = id;
-    S.chart = new E.Chart(local ? local.chart : CH.make(id));
-    S.chart.reset();
+    S.chart = null;
     S.score = 0;
     S.t = 0;
 
+    S.usedAuto = S.auto;
+    S.state = 'loading';
+    show('game');
+    $('#hudDiff').textContent = m.diff + ' · 载入中';
     if (!S.render) S.render = new R.Render($('#game'));
     S.render.resize();
     S.render.particles.length = 0;
     S.render.rings.length = 0;
     S.render.judgeText = null;
 
-    if (!S.audio) S.audio = A.engine;
-    S.audio.init && S.audio.init();
-    let audioStart;
-    if (local && local.audioFile) {
-      audioStart = S.audio.startFileTrack(local.audioFile, m.bpm);
-    } else if (local) {
-      const barSeconds = 60 / m.bpm * 4;
-      audioStart = Promise.resolve(S.audio.startTrack('neon', {
-        bpm: m.bpm,
-        bars: Math.max(1, Math.ceil(S.chart.duration / barSeconds)),
-        beatsPerBar: 4
-      }));
-    } else {
-      audioStart = Promise.resolve(S.audio.startTrack(id));
-    }
-
-    show('game');
-    S.state = 'playing';
-    S.lastWall = performance.now();
-    requestAnimationFrame(loop);
-    if (audioStart && typeof audioStart.catch === 'function') {
-      audioStart.catch(function (error) {
-        if (S.trackId !== id) return;
-        console.error('Local audio could not be decoded:', error);
-        if (S.audio) S.audio.stop();
-        S.state = 'menu';
-        buildMenu();
-        show('menu');
-        window.alert('本地音频无法解码，请选择 OGG、MP3、WAV、M4A 或 FLAC 文件。');
-      });
+    S.render.drawBg(0, m);
+    S.audio = A.engine;
+    try {
+      if (!S.audio.ensure()) throw new Error('当前浏览器不支持 Web Audio');
+      let chart, file = local && local.audioFile;
+      if (key) {
+        S.load = new AbortController();
+        const signal = S.load.signal;
+        const assets = await Promise.all([getAsset(key + '.json', 'text', signal), getAsset('music.ogg', 'blob', signal)]);
+        if (round !== S.round) return;
+        chart = window.PhiJSON.parse(assets[0], m);
+        file = assets[1];
+      } else chart = local ? local.chart : CH.make(id);
+      S.chart = new E.Chart(chart);
+      if (file) {
+        const decoding = S.audio.startFileTrack(file, m.bpm);
+        if (document.hidden) { S.hiddenPause = true; S.audio.pause(); }
+        const duration = await decoding;
+        if (round !== S.round || duration === null) return;
+      } else if (local) {
+        S.audio.startTrack('neon', { bpm: m.bpm, bars: Math.max(1, Math.ceil(S.chart.duration * m.bpm / 240)), beatsPerBar: 4 });
+      } else S.audio.startTrack(id);
+      S.load = null;
+      $('#hudDiff').textContent = m.diff + ' Lv.' + m.level;
+      S.state = 'playing';
+      if (document.hidden) { S.hiddenPause = true; S.audio.pause(); }
+      S.lastWall = performance.now();
+      queueFrame();
+    } catch (err) {
+      if (round !== S.round) return;
+      backToMenu();
+      window.alert('无法开始演奏：' + err.message);
     }
   }
 
@@ -182,7 +230,7 @@
       S.t = t;
       if (t < 0) {
         drawFrame(0, dts, true);
-        requestAnimationFrame(loop);
+        queueFrame();
         return;
       }
       const evs = S.chart.tick(t, S.auto, dts);
@@ -197,16 +245,16 @@
     } else if (S.state === 'paused') {
       drawFrame(S.t, 0, false);
     }
-    requestAnimationFrame(loop);
+    queueFrame();
   }
 
   function drawFrame(t, dts, pre) {
     const rn = S.render, cv = rn.cv;
     rn.resize();
-    rn.drawBg(pre ? 0 : t, TRACK_META[S.trackId]);
+    rn.drawBg(pre ? 0 : t, S.meta);
     if (!pre && S.chart) {
       rn.drawLines(S.chart, t);
-      rn.drawNotes(S.chart, t, TRACK_META[S.trackId]);
+      rn.drawNotes(S.chart, t, S.meta);
       rn.updateFx(dts);
       rn.drawFx();
       rn.drawHud(S.chart.combo, rn.judgeText, S.score);
@@ -218,20 +266,20 @@
       ctx.textBaseline = 'middle';
       ctx.font = '700 ' + Math.round(w * 0.10) + 'px "Rajdhani", system-ui, sans-serif';
       ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.shadowColor = TRACK_META[S.trackId].color;
+      ctx.shadowColor = S.meta.color;
       ctx.shadowBlur = 28;
       ctx.fillText('READY', w / 2, h / 2 - h * 0.02);
       ctx.restore();
     }
     // 顶部进度条
     if (!pre && S.audio) {
-      const dur = S.audio.duration() || 1;
+      const dur = Math.max(S.audio.duration(), S.chart.duration, 1);
       const k = Math.max(0, Math.min(1, t / dur));
       const ctx = rn.ctx;
       ctx.save();
       ctx.fillStyle = 'rgba(255,255,255,0.10)';
       ctx.fillRect(0, 0, rn.w, 3);
-      ctx.fillStyle = TRACK_META[S.trackId].color;
+      ctx.fillStyle = S.meta.color;
       ctx.fillRect(0, 0, rn.w * k, 3);
       ctx.restore();
     }
@@ -274,15 +322,17 @@
 
   /* ---------- 结算 ---------- */
   function finish() {
+    endRound();
     S.state = 'result';
     const res = S.chart.result();
-    saveScore(S.trackId, res);
+    if (!S.usedAuto) saveScore(S.trackId, res);
 
-    const m = TRACK_META[S.trackId];
+    const m = S.meta;
     const box = $('#resultBox');
     box.innerHTML =
       '<div class="rs-rank rank-' + res.rank + '">' + res.rank + '</div>' +
-      '<div class="rs-title">' + m.title + '</div>' +
+      '<div class="rs-title"></div>' +
+      '<div class="rs-detail"></div>' +
       '<div class="rs-score">' + String(res.score).padStart(7, '0') + '</div>' +
       '<div class="rs-acc">准确率 ' + (res.acc * 100).toFixed(2) + '%' +
       (res.allPerfect ? ' · <b class="ap">ALL PERFECT</b>'
@@ -300,21 +350,37 @@
       '<button type="button" class="btn primary" id="rsRetry">再来一次</button>' +
       '</div>';
 
+    $('.rs-title', box).textContent = m.title;
+    $('.rs-detail', box).textContent = m.diff + (S.usedAuto ? ' · AUTO（不计纪录）' : '');
     $('#rsBack').addEventListener('click', backToMenu);
     $('#rsRetry').addEventListener('click', function () { startTrack(S.trackId); });
 
     show('result');
-    if (S.audio) S.audio.stop && S.audio.stop();
   }
 
   function backToMenu() {
+    endRound();
     S.state = 'menu';
-    if (S.audio) S.audio.stop && S.audio.stop();
     buildMenu();
     show('menu');
   }
 
   /* ---------- 输入 ---------- */
+  function pauseGame() {
+    if (S.state !== 'playing') return;
+    S.state = 'paused';
+    S.audio.pause();
+    $('#pauseMask').classList.add('on');
+  }
+  function resumeGame() {
+    if (S.state !== 'paused' || document.hidden) return;
+    S.hiddenPause = false;
+    S.audio.resume();
+    S.state = 'playing';
+    S.lastWall = performance.now();
+    $('#pauseMask').classList.remove('on');
+    queueFrame();
+  }
   function bindInput() {
     const cv = $('#game');
     const pointers = {};   // pid -> { x, y, moved }
@@ -367,18 +433,13 @@
 
     // 键盘：空格暂停、R 重开、Esc 返回
     window.addEventListener('keydown', function (ev) {
+      if (ev.repeat) return;
       if (S.state === 'playing' && (ev.code === 'Space' || ev.code === 'Escape')) {
         ev.preventDefault();
-        S.state = 'paused';
-        if (S.audio) S.audio.pause && S.audio.pause();
-        $('#pauseMask').classList.add('on');
+        pauseGame();
       } else if (S.state === 'paused' && (ev.code === 'Space' || ev.code === 'Escape')) {
         ev.preventDefault();
-        $('#pauseMask').classList.remove('on');
-        if (S.audio) S.audio.resume && S.audio.resume();
-        S.state = 'playing';
-        S.lastWall = performance.now();
-        requestAnimationFrame(loop);
+        resumeGame();
       }
       if (ev.code === 'KeyR' && (S.state === 'playing' || S.state === 'paused')) {
         $('#pauseMask').classList.remove('on');
@@ -389,8 +450,30 @@
 
   /* ---------- 按钮 ---------- */
   function bindButtons() {
+    let muted = false;
+    try { muted = localStorage.getItem('phiweb.muted') === '1'; } catch (_) {}
+    function syncMute() {
+      A.engine.mute(muted);
+      $$('.mute-toggle').forEach(b => {
+        b.textContent = muted ? '静音：开' : '静音：关';
+        b.setAttribute('aria-pressed', String(muted));
+      });
+    }
+    syncMute();
+    $$('.mute-toggle').forEach(b => b.addEventListener('click', function () {
+      muted = !muted;
+      syncMute();
+      try { localStorage.setItem('phiweb.muted', muted ? '1' : '0'); } catch (_) {}
+    }));
+    $$('[data-difficulty]').forEach(b => b.addEventListener('click', function () {
+      difficulty = b.dataset.difficulty;
+      featuredStats();
+    }));
+    $('#startFeatured').addEventListener('click', function () { startTrack(featuredId()); });
+    $('#btnPause').addEventListener('click', pauseGame);
     $('#btnAuto').addEventListener('click', function () {
       S.auto = !S.auto;
+      if (S.auto) S.usedAuto = true;
       this.classList.toggle('on', S.auto);
       this.textContent = S.auto ? '自动演奏：开' : '自动演奏：关';
     });
@@ -398,13 +481,7 @@
       $('#pauseMask').classList.remove('on');
       backToMenu();
     });
-    $('#btnResume').addEventListener('click', function () {
-      $('#pauseMask').classList.remove('on');
-      if (S.audio) S.audio.resume && S.audio.resume();
-      S.state = 'playing';
-      S.lastWall = performance.now();
-      requestAnimationFrame(loop);
-    });
+    $('#btnResume').addEventListener('click', resumeGame);
     $('#btnRestart').addEventListener('click', function () {
       $('#pauseMask').classList.remove('on');
       startTrack(S.trackId);
@@ -420,32 +497,35 @@
       importInput.addEventListener('change', async function () {
         const files = Array.prototype.slice.call(importInput.files || []);
         importInput.value = '';
-        const chartFile = files.find(function (file) { return /\.(pec|txt)$/i.test(file.name); });
+        const chartFile = files.find(function (file) { return /\.(pec|txt|json)$/i.test(file.name); });
         const audioFile = files.find(function (file) { return /\.(ogg|mp3|wav|m4a|flac)$/i.test(file.name); });
         if (!chartFile) {
-          window.alert('请选择一个 PEC/TXT 谱面文件；也可以同时选择本地音频。');
+          window.alert('请选择 JSON v3 或 PEC 谱面；可同时选择本地音频。');
           return;
         }
-        const title = chartFile.name.replace(/\.(pec|txt)$/i, '');
+        const title = chartFile.name.replace(/\.(pec|txt|json)$/i, '');
+        const json = /\.json$/i.test(chartFile.name);
+        const format = json ? 'JSON v3' : 'PEC';
         try {
-          const chart = window.PhiPEC.parse(await chartFile.text(), { title: title, artist: '本地谱面' });
+          const chart = (json ? window.PhiJSON : window.PhiPEC).parse(await chartFile.text(), { title: title, artist: '本地谱面' });
           const colorIndex = S.importedTracks.length % 3;
           const colors = ['#4ff0ff', '#ff5fd2', '#ffd166'];
           const id = 'pec-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
           const meta = {
             title: title,
-            artist: audioFile ? audioFile.name : '本地 PEC 谱面',
-            diff: 'PEC',
+            artist: audioFile ? audioFile.name : '本地 ' + format + ' 谱面',
+            diff: format,
             level: '--',
             bpm: chart.meta.bpm,
             color: colors[colorIndex],
             desc: chart.lines.reduce(function (n, line) { return n + line.notes.length; }, 0) +
-              ' 个音符 · ' + (audioFile ? '使用所选本地音频' : '未选音乐，使用节奏匹配的程序化伴奏')
+              ' 个音符 · ' + (audioFile ? '使用所选本地音频' : '合成伴奏') +
+              (chart.warnings && chart.warnings.length ? ' · ' + chart.warnings.join('；') : '')
           };
           S.importedTracks.push({ id: id, meta: meta, chart: chart, audioFile: audioFile || null });
           buildMenu();
+          $('#extraTracks').open = true;
         } catch (error) {
-          console.error('PEC import failed:', error);
           window.alert('谱面导入失败：' + (error && error.message ? error.message : '格式无效'));
         }
       });
@@ -460,7 +540,7 @@
     show('menu');
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
-        if (S.state === 'playing' && !S.hiddenPause) {
+        if ((S.state === 'playing' || S.state === 'loading') && !S.hiddenPause) {
           S.hiddenPause = true;
           if (S.audio && S.audio.pause) S.audio.pause();
         }
@@ -468,9 +548,10 @@
       }
       if (!S.hiddenPause) return;
       S.hiddenPause = false;
-      if (S.state === 'playing') {
+      if (S.state === 'playing' || S.state === 'loading') {
         if (S.audio && S.audio.resume) S.audio.resume();
         S.lastWall = performance.now();
+        queueFrame();
       }
     });
     window.addEventListener('resize', function () {

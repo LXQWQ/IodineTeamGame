@@ -191,7 +191,7 @@
             { id:8, name:"离子竞技场", emoji:"⚛️", tag:"动作 RPG", desc:"florr.io 的化学版！操控原子核在水溶液/酸性/碱性/有机/等离子五大区域求生，化学物质化作电子绕核旋转、碰撞伤敌；击杀化合物怪物掉落稀有电子与物质，9 级稀有度、合成台、技能树与自动装备备战一应俱全。", link:"games/ion-arena/", newWindow:false },
             { id:14, name:"键能对决 PLUS", emoji:"⚔️", tag:"格斗对战", desc:"基于氢队《键能对决》改编：12 位元素角色 × 6 座反应舱，帧精确的连段、取消、投技与防御分级；气槽超必、三局两胜、稳定度判定，三档 AI 与同屏双人。", link:"games/bond-duel-plus/", newWindow:false },
             { id:15, name:"元素自走棋", emoji:"♟️", tag:"策略自走棋", desc:"6×8 棋盘上的元素军团！招募 12 种元素、三层羁绊（族 / 周期 / 区块）自动生效，电负性差 ≥1.8 的相邻单位触发离子键合击；商店刷新、合成升星、人口上限随等级成长，逐回合对抗越来越强的对手。", link:"games/element-autochess/", newWindow:false },
-            { id:16, name:"Phigros Web", emoji:"🎵", tag:"音乐节奏", desc:"碘队自制的下落式音游！四条会平移、旋转、隐现的判定线，TAP / DRAG / HOLD / FLICK 四种音符全支持；判定窗口 80ms，Perfect / Good / Bad / Miss 与 Phi 评级齐备，自动演奏可当观赏模式。三首原创曲全部由 WebAudio 实时合成——零素材、零版权，画面与音乐严格同源同步。", link:"games/phigros-web/", newWindow:false }
+            { id:16, name:"Phigros Web", emoji:"🎵", tag:"音乐节奏", desc:"非官方网页复刻。演奏 SunsetRay 的 Glaciaxion，选择 EZ、HD 或 IN；也可导入本地 JSON v3、PEC 谱面与音乐。", link:"games/phigros-web/", newWindow:false }
         ];
         /* 四款「开发中」游戏已全部重构完成并迁入 iodineGames，此数组留空 */
         const iodineDevGames = [
@@ -1917,8 +1917,8 @@
     const SITE_VERSION = {
         year: 2026,        // 年份（显示取后两位：26）
         updateIndex: 4,    // 本年度中型及以上更新次数（2月#1 / 5月#2 / 10月#3 / 11月#4）
-        pushCount: 221,    // 本年度 GitHub 推送次数（每次提交推送都要 +1）
-        date: '1211',      // 最近一次更新日期 MMDD
+        pushCount: 222,    // 本年度 GitHub 推送次数（每次提交推送都要 +1）
+        date: '1212',      // 最近一次更新日期 MMDD
         snapshot: true     // true = 快照版本（带 w 段与日期）；false = 正式版本
     };
 

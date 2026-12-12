@@ -241,6 +241,33 @@ html, body {
 .menu-foot p { margin: 0 0 6px; }
 .menu-foot .dim { color: #5d657a; font-size: 11.5px; }
 
+.song-select { display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(250px, 1fr); background:#16191c; border-left:4px solid #e5c76f; }
+.song-select img { width:100%; height:100%; max-height:430px; object-fit:cover; display:block; }
+.song-details { padding:24px; align-self:center; }
+.song-details h2 { margin:.15em 0; color:#fff; font-size:2.5rem; letter-spacing:0; }
+.song-credit, .song-stats { color:#c6c9cc; font-size:.84rem; }
+.song-artist { color:#ead391; font-weight:600; }
+.difficulty-row { display:flex; flex-wrap:wrap; gap:6px; margin:20px 0 8px; }
+.difficulty-row button { padding:8px 12px; min-height:40px; background:transparent; color:#fff; border:1px solid #85878b; font:inherit; cursor:pointer; }
+.difficulty-row [aria-pressed="true"] { color:#171a1d; background:#ebd58d; border-color:#ebd58d; }
+.song-stats { min-height:2.6em; margin:8px 0; }
+#extraTracks { margin-top:20px; }
+#extraTracks summary { cursor:pointer; padding:12px 0; color:#c4ccd4; }
+.hud-left { position:absolute; bottom:max(16px,env(safe-area-inset-bottom)); left:max(18px,env(safe-area-inset-left)); }
+#screen-game .hud { bottom:0; }
+#screen-game .hud-right { align-self:flex-start; }
+.mute-toggle[aria-pressed="true"] { border-color:#ead391; color:#ead391; }
+@media(max-width:640px) {
+  #screen-game .hud { padding:8px 6px; }
+  #screen-game .hud-right { gap:3px; }
+  #screen-game .hud-btn { padding:5px 6px; font-size:11px; }
+  .song-select { grid-template-columns:1fr; }
+  .song-select img { aspect-ratio:16/8; }
+  .song-details { padding:16px; }
+  .song-details h2 { font-size:2rem; }
+  .difficulty-row { margin-top:12px; }
+}
+
 /* ================= 游戏 ================= */
 #screen-game { background: #04050a; }
 

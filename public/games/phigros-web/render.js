@@ -16,7 +16,7 @@
   function Render(canvas) {
     this.cv = canvas;
     this.ctx = canvas.getContext('2d');
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = 0;
     this.w = 0; this.h = 0;
     this.particles = [];
     this.rings = [];
@@ -39,25 +39,28 @@
     const rect = cv.getBoundingClientRect();
     const w = Math.max(320, Math.round(rect.width));
     const h = Math.max(320, Math.round(rect.height));
-    const oldW = this.w, oldH = this.h;
+    const dpr = Math.min(2, root.devicePixelRatio || 1);
+    if (w === this.w && h === this.h && dpr === this.dpr &&
+        cv.width === Math.round(w * dpr) && cv.height === Math.round(h * dpr)) return false;
     this.w = w; this.h = h;
-    cv.width = Math.round(w * this.dpr);
-    cv.height = Math.round(h * this.dpr);
-    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.dpr = dpr;
+    const width = Math.round(w * dpr), height = Math.round(h * dpr);
+    if (cv.width !== width) cv.width = width;
+    if (cv.height !== height) cv.height = height;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.view = { w: w, h: h, cx: w / 2, cy: h / 2, halfW: w / 2, halfH: h / 2 };
-    return oldW !== w || oldH !== h;
+    return true;
   };
 
   /* 严格逆变换：与 engine.toLocal() 互为逆运算 */
-  function notePos(chart, n, t, view) {
+  function notePos(chart, n, t, view, floor) {
     const line = chart.lines[n.line];
     const cx = view.cx + line.x * view.halfW;
     const cy = view.cy + line.y * view.halfH;
-    const spd = Math.max(0.35, n.speed);
-    const dt = n.time - t;
-    const vy = dt * spd * C.SPEED_K * (C.H_UNIT * view.h);   // 距判定线的像素距离
-    const up = (n.above ? 1 : -1) * vy;                       // 向上为正
-    const ly = -up;                                           // 屏幕向下为正
+    const side = n.above ? -1 : 1;                            // 屏幕向下为正
+    const height = C.H_UNIT * view.h;
+    const offset = line.noteOffset(n, t, floor);
+    const ly = side * offset * height;
     const lx = n.positionX * (C.W_UNIT * view.w);
     const a = -line.rot * Math.PI / 180;
     const ca = Math.cos(a), sa = Math.sin(a);
@@ -65,13 +68,24 @@
     // [ly ] = [ sa   ca ] [dy]  的逆
     const dx = lx * ca + ly * sa;
     const dy = -lx * sa + ly * ca;
-    return { x: cx + dx, y: cy + dy, rot: line.rot, alpha: line.alpha, line: line };
+    const tail = n.type === T.HOLD ? side * line.holdLength(n, t) * height : 0;
+    const x = cx + dx, y = cy + dy;
+    return { x, y, offset, tail, tailX: x + tail * sa, tailY: y + tail * ca, rot: line.rot, alpha: line.alpha, line };
   }
 
   /* ---------- 背景 ---------- */
   Render.prototype.drawBg = function (t, meta) {
     const ctx = this.ctx, w = this.w, h = this.h;
     const color = (meta && meta.color) || '#4ff0ff';
+    const art = meta && meta.artwork;
+    if (art && art.complete && art.naturalWidth > 0 && art.naturalHeight > 0) {
+      const scale = Math.max(w / art.naturalWidth, h / art.naturalHeight);
+      const dw = art.naturalWidth * scale, dh = art.naturalHeight * scale;
+      ctx.drawImage(art, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      ctx.fillStyle = 'rgba(0,0,0,0.52)';
+      ctx.fillRect(0, 0, w, h);
+      return;
+    }
 
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, '#05060b');
@@ -124,7 +138,7 @@
       ctx.save();
       ctx.globalAlpha = line.alpha;
       ctx.translate(cx, cy);
-      ctx.rotate(-line.rot * Math.PI / 180);
+      ctx.rotate(line.rot * Math.PI / 180);
 
       // 主亮线
       ctx.shadowColor = '#ffffff';
@@ -162,27 +176,35 @@
   Render.prototype.drawNotes = function (chart, t, meta) {
     const ctx = this.ctx, v = this.view;
     const color = (meta && meta.color) || '#4ff0ff';
-    const horizon = v.h * 1.6;      // 超出这个距离的不画
+    const margin = Math.max(v.w, v.h) * 0.1;
+    const floors = chart.lines.map(line => line.scroll ? line.floorAt(t) : undefined);
 
     for (let i = 0; i < chart.notes.length; i++) {
       const n = chart.notes[i];
+      const line = chart.lines[n.line];
       if (n.state === 2 && n.judge === 'miss') continue;
       const dt = n.time - t;
-      // 裁剪：太远不画；已命中且超过 0.5 秒不画
-      if (dt > 2.6) continue;
-      if (n.state === 1 && dt < -0.9) continue;
+      if (!line.scroll && dt > 2.6) continue;
+      if (n.type === T.HOLD) {
+        if (line.scroll && n.speed === 0) continue;
+        if (t >= n.endTime()) continue;
+      } else if (dt < -0.18 || (line.scroll && n.state === 1)) continue;
 
-      const p = notePos(chart, n, t, v);
-      if (p.y < -horizon || p.y > horizon) continue;
+      const p = notePos(chart, n, t, v, floors[n.line]);
+      if (line.scroll && dt > 0 && p.offset < -0.001) continue;
+      if (Math.max(p.x, p.tailX) < -margin || Math.min(p.x, p.tailX) > v.w + margin ||
+          Math.max(p.y, p.tailY) < -margin || Math.min(p.y, p.tailY) > v.h + margin) continue;
 
       // 近距淡入（出场时闪一下）
       let a = 1;
-      if (dt > 2.2) a = Math.max(0, (2.6 - dt) / 0.4);
+      if (!line.scroll && dt > 2.2) a = Math.max(0, (2.6 - dt) / 0.4);
+      if (line.scroll && n.type !== T.HOLD && dt < 0) a = Math.max(0, 1 + dt / 0.16);
       const nw = v.w * 0.052;
       const nh = v.h * 0.0155;
 
       ctx.save();
-      ctx.globalAlpha = a * Math.max(0.15, p.alpha);
+      const noteAlpha = a * (line.scroll ? 1 : Math.max(0.15, p.alpha));
+      ctx.globalAlpha = noteAlpha;
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot * Math.PI / 180);
 
@@ -192,11 +214,10 @@
 
       if (n.type === T.HOLD) {
         // 长条：本体 + 尾部
-        const endY = p.y + (n.above ? -1 : 1) * (n.holdTime * (n.speed) * C.SPEED_K * C.H_UNIT * v.h);
-        const hh = Math.abs(endY - p.y) + nh * 2;
-        const topY = Math.min(p.y, endY) - nh;
-        ctx.globalAlpha = a * Math.max(0.12, p.alpha) * 0.85;
-        roundRect(ctx, -nw * 0.5, topY - p.y + nh * 0, nw, hh, nw * 0.28);
+        const hh = Math.abs(p.tail) + nh * 2;
+        const topY = Math.min(0, p.tail) - nh;
+        ctx.globalAlpha = noteAlpha * 0.85;
+        roundRect(ctx, -nw * 0.5, topY, nw, hh, nw * 0.28);
         ctx.fillStyle = hexA(fill, 0.42);
         ctx.fill();
         ctx.strokeStyle = hexA(edge, 0.6);
@@ -204,7 +225,7 @@
         ctx.stroke();
 
         // 头部
-        ctx.globalAlpha = a * Math.max(0.15, p.alpha);
+        ctx.globalAlpha = noteAlpha;
         roundRect(ctx, -nw * 0.62, -nh, nw * 1.24, nh * 2, nh * 0.55);
         ctx.fillStyle = fill;
         ctx.fill();

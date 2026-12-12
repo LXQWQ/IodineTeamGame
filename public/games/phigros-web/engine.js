@@ -34,6 +34,7 @@
     this.holdTime = +(o.holdTime || 0);        // 秒（仅 hold）
     this.positionX = +o.positionX;
     this.speed = o.speed == null ? 1 : +o.speed;
+    this.floorPosition = Number.isFinite(o.floorPosition) ? o.floorPosition : null;
     this.above = o.above !== false;
     this.line = o.line | 0;
     this.state = 0;      // 0 待打 / 1 命中 / 2 已判失败
@@ -48,7 +49,7 @@
   };
 
   /* ---------- JudgeLine ---------- */
-  function JudgeLine(o, idx) {
+  function JudgeLine(o, idx, chartOffset) {
     this.idx = idx;
     this.bpm = +o.bpm || 120;
     // 保留谱面构建器塞进来的 Note（早期版本这里直接置空，导致整张谱面 0 音符）
@@ -58,69 +59,91 @@
       nn.line = idx;
       return nn;
     });
-    this.moves = (o.moves || []).slice();
-    this.rotates = (o.rotates || []).slice();
-    this.alphas = (o.alphas || []).slice();
+    this.moves = sortEvents(o.moves);
+    this.rotates = sortEvents(o.rotates);
+    this.alphas = sortEvents(o.alphas);
+    this.scroll = Array.isArray(o.scrollEvents) ? sortEvents(o.scrollEvents) : null;
+    if (this.scroll) {
+      let floor = 0;
+      const origin = Number.isFinite(chartOffset) ? chartOffset : 0;
+      this.scroll = this.scroll.filter(e => e.endTime >= origin).map(e => {
+        const segment = { ...e, startTime: Math.max(e.startTime, origin), floor };
+        floor = Math.fround(floor + (segment.endTime - segment.startTime) * segment.value);
+        return segment;
+      });
+    }
     // 运行态
     this.x = 0; this.y = 0; this.rot = 0; this.alpha = 1;
     this._applyAt(0);
   }
 
-  // 线性插值取事件值
-  function sampleArr(list, t, def) {
-    if (!list || !list.length) return def;
-    let prev = null;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (t < e.startTime) {
-        if (!prev) return e.from != null ? e.from : (e.start != null ? e.start : def);
-        return lerpEvent(prev, e, t);
-      }
-      prev = e;
-      if (t >= e.startTime && t <= e.endTime) return lerpEvent(e, e, t, true);
-    }
-    const last = list[list.length - 1];
-    return last.to != null ? last.to : (last.end != null ? last.end : def);
+  function sortEvents(list) {
+    return (list || []).slice().sort((a, b) => a.startTime - b.startTime);
   }
-  function lerpEvent(a, b, t, same) {
-    const a0 = a.startTime, a1 = a.endTime;
-    const v0 = a.to != null ? a.from : a.start;
-    const v1 = a.to != null ? a.to : a.end;
-    if (same) {
-      if (a1 <= a0) return v1;
-      const k = Math.max(0, Math.min(1, (t - a0) / (a1 - a0)));
-      return v0 + (v1 - v0) * k;
+  function eventIndex(list, t) {
+    let lo = 0, hi = list.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (list[mid].startTime <= t) lo = mid + 1;
+      else hi = mid;
     }
-    // b 的起始值 = a 的结束值（保证连续）
-    const b0 = b.to != null ? b.from : b.start;
-    if (b.startTime <= b.endTime) {
-      // 从 a1 时刻的 a.end 平滑到 b end
-      const gap = Math.max(1e-6, b.endTime - a.endTime);
-      const k = Math.max(0, Math.min(1, (t - a.endTime) / gap));
-      return v1 + (b.to != null ? b.to - v1 : b.end - v1) * k;
-    }
-    return v1;
+    return lo - 1;
+  }
+  function eventProgress(e, t) {
+    if (t < e.startTime) return 0;
+    if (t >= e.endTime) return 1;
+    return (t - e.startTime) / (e.endTime - e.startTime);
+  }
+  function lerp(from, to, t) {
+    return t === 0 ? from : t === 1 ? to : from + (to - from) * t;
   }
 
   JudgeLine.prototype._applyAt = function (t) {
     const mv = this.moves, rt = this.rotates, al = this.alphas;
     if (mv.length) {
-      this.x = sampleArr(mv.map(function (e) { return { startTime: e.startTime, endTime: e.endTime, from: e.x0, to: e.x1 }; }), t, 0);
-      this.y = sampleArr(mv.map(function (e) { return { startTime: e.startTime, endTime: e.endTime, from: e.y0, to: e.y1 }; }), t, 0);
+      const e = mv[Math.max(0, eventIndex(mv, t))];
+      const k = eventProgress(e, t);
+      this.x = lerp(e.x0, e.x1, k);
+      this.y = lerp(e.y0, e.y1, k);
     }
     if (rt.length) {
-      this.rot = sampleArr(rt.map(function (e) { return { startTime: e.startTime, endTime: e.endTime, from: e.from, to: e.to }; }), t, 0);
+      const e = rt[Math.max(0, eventIndex(rt, t))];
+      this.rot = lerp(e.from, e.to, eventProgress(e, t));
     }
     if (al.length) {
-      this.alpha = sampleArr(al.map(function (e) { return { startTime: e.startTime, endTime: e.endTime, from: e.from, to: e.to }; }), t, 1);
+      const e = al[Math.max(0, eventIndex(al, t))];
+      this.alpha = lerp(e.from, e.to, eventProgress(e, t));
     }
   };
   JudgeLine.prototype.update = function (t) { this._applyAt(t); };
 
+  JudgeLine.prototype.floorAt = function (t) {
+    if (!this.scroll) return 0;
+    const i = eventIndex(this.scroll, t);
+    if (i < 0) return 0;
+    const e = this.scroll[i];
+    return e.floor + (Math.min(t, e.endTime) - e.startTime) * e.value;
+  };
+
+  JudgeLine.prototype.noteOffset = function (n, t, floor) {
+    const hold = n.type === C.NOTE.HOLD;
+    if (hold && t >= n.time) return 0;
+    if (!this.scroll) return (n.time - t) * Math.max(0.35, n.speed) * C.SPEED_K;
+    const noteFloor = n.floorPosition === null ? this.floorAt(n.time) : n.floorPosition;
+    const dist = noteFloor - (floor === undefined ? this.floorAt(t) : floor);
+    return hold ? dist : dist * n.speed;
+  };
+
+  JudgeLine.prototype.holdLength = function (n, t) {
+    const remaining = Math.max(0, n.endTime() - Math.max(t, n.time));
+    return remaining * (this.scroll ? n.speed : Math.max(0.35, n.speed) * C.SPEED_K);
+  };
+
   /* ---------- Chart ---------- */
   function Chart(def) {
     this.meta = def.meta || {};
-    this.lines = (def.lines || []).map(function (l, i) { return new JudgeLine(l, i); });
+    const offset = this.meta.offset;
+    this.lines = (def.lines || []).map(function (l, i) { return new JudgeLine(l, i, offset); });
     this.duration = +def.duration || 0;
     this.notes = [];
     const self = this;
@@ -222,7 +245,7 @@
     let best = null, bestScore = 1e9;
     for (let li = 0; li < this.lines.length; li++) {
       const line = this.lines[li];
-      if (line.alpha < 0.05) continue;
+      if (!line.scroll && line.alpha < 0.05) continue;
       const loc = this.toLocal(line, px, py, view);
       // 只跳过明显在谱面外的点击（±8 是谱面横向范围）；精确命中由下方 du 判断
       if (Math.abs(loc.u) > 9) continue;
@@ -231,14 +254,11 @@
         const n = notes[i];
         // 已判定的 TAP / DRAG / FLICK 不能因连续 pointermove 再次计分。
         if (n.line !== li || n.state !== 0) continue;
-        // 时间窗：以纵向反推的时间差为准，但也要用真实时间做上限保护
-        const dtscreen = loc.v / (Math.max(0.35, n.speed) * C.SPEED_K);   // 秒
         const dt = n.time - t;
         // 用真实时间判分（更稳定），屏幕位置只做「选哪个」的权重
         const ad = Math.abs(dt);
         if (ad > C.BAD) continue;
-        if (!n.above && loc.v > 0) continue;
-        if (n.above && loc.v < 0) continue;
+        if (!line.scroll && loc.v * (n.above ? 1 : -1) < -1e-6) continue;
         const du = Math.abs(n.positionX - loc.u);
         if (du > C.HIT_WIDTH) continue;
         // 综合分：时间为主、横向为辅
