@@ -38,7 +38,7 @@ test('simultaneous motion layers, alpha, rotation, step boundaries, and scroll a
 });
 test('reject malformed BPM, beats, holds, unknown chart versions and non-scoring charts', () => {
   const invalid = edit => { const x = fixture(); edit(x); assert.throws(() => load(x), /RPE:/); };
-  invalid(x => x.META.RPEVersion = 170);
+  invalid(x => x.META.RPEVersion = 171);
   invalid(x => x.BPMList[0].bpm = 0);
   invalid(x => x.judgeLineList[0].notes[0].startTime = [1, 1, 0]);
   invalid(x => x.judgeLineList[0].notes[1].endTime = b(1));

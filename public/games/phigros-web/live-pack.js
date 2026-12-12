@@ -143,7 +143,7 @@
     if (manifests.length > 1) bad('谱包内有多份 info.yml');
     const info = manifests[0], hints = info
       ? manifest(utf8.decode(await take(bytes, files.get(info), 65536, signal))) : {};
-    if (hints.offset && Number(hints.offset) !== 0) bad('暂不支持谱包额外音频偏移');
+    const packageOffset = formats.packageOffset(hints.offset);
     function find(key, pattern) {
       const candidates = names.filter(n => pattern.test(n));
       if (hints[key]) {
@@ -159,7 +159,7 @@
     const format = choice.format;
     check(signal);
     const chart = formats.parse(choice, {
-      title: hints.name || 'Phira', artist: hints.composer || 'Phira', diff: hints.level || format.toUpperCase()
+      title: hints.name || 'Phira', artist: hints.composer || 'Phira', diff: hints.level || format.toUpperCase(), packageOffset
     });
     if (!chart.lines.some(l => l.notes.length)) bad('谱面没有可演奏音符');
     const music = find('music', /\.(ogg|opus|mp3|wav|m4a|flac)$/i);

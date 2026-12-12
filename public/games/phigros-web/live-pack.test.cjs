@@ -62,7 +62,12 @@ async function main() {
   await assert.rejects(test([['x.pec', pec, { length: 2 }], audio]), /大小/);
   await assert.rejects(test([['x.pec', pec, { length: 16 * 1024 * 1024 }], audio]), /过大/);
   await assert.rejects(test([chart, ['s.ogg', 'not audio']]), /音频/);
-  await assert.rejects(test([chart, audio, ['folder/info.yml', 'offset: -1']]), /偏移/);
+  for (const offset of [-0.125, 0, 0.25]) {
+    const adjusted = await test([chart, audio, ['folder/info.yml', 'offset: ' + offset]]);
+    assert.equal(adjusted.chart.lines[0].notes[0].time, r.chart.lines[0].notes[0].time + offset);
+    assert.equal(adjusted.chart.meta.offset ?? 0, (r.chart.meta.offset ?? 0) + offset);
+  }
+  await assert.rejects(test([chart, audio, ['folder/info.yml', 'offset: nope']]), /偏移/);
   await assert.rejects(readResponse(new Response(archive([chart, audio]).subarray(0, -1))), /ZIP/);
   await assert.rejects(readResponse(new Response(null, { status: 503 })), /503/);
   await assert.rejects(readResponse(new Response('small', { headers: { 'Content-Length': '34000000' } })), /32 MiB/);

@@ -23,3 +23,18 @@ test('offline scan: grouped metadata paths, content sniff, duplicates, unsupport
   assert.equal(a.skipped.length,3);assert(a.skipped.find(x=>x.reason.includes('RPE')));
   assert.deepEqual(a.tracks.map(t=>t.id),(await scan(files,parsers)).tracks.map(t=>t.id));
 });
+
+test('folder replay applies RPE milliseconds and package seconds exactly once',async()=>{
+  const formats=require('./chart-format.js'), rpe=require('./rpe.js');
+  const source=JSON.stringify({META:{RPEVersion:170,offset:133},BPMList:[{bpm:120,startTime:[0,0,1]}],
+    judgeLineList:[{eventLayers:[],notes:[{type:2,startTime:[2,0,1],endTime:[4,0,1],positionX:0}]}]});
+  for(const delta of [-.035,0,.25]){
+    const files=[file('p/info.yml','chart: c.json\nmusic: m.ogg\noffset: '+delta),file('p/c.json',source),file('p/m.ogg','music')];
+    const {tracks,skipped}=await scan(files,{rpe});
+    assert.deepEqual(skipped,[]);assert.equal(tracks.length,1);
+    const t=tracks[0],chart=formats.parse({format:t.format,source:await t.chartFile.text()},t.meta,{rpe});
+    const n=chart.lines[0].notes[0], near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9);
+    near(chart.meta.offset,.133+delta);near(n.time,1.133+delta);near(n.holdTime,1);
+    near(chart.lines[0].moves[0].startTime,.133+delta);
+  }
+});

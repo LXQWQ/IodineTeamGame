@@ -55,11 +55,22 @@
   /* 严格逆变换：与 engine.toLocal() 互为逆运算 */
   function notePos(chart, n, t, view, floor) {
     const line = chart.lines[n.line];
+    return projectNote(line, n, view, line.noteOffset(n, t, floor), n.type === T.HOLD ? line.holdLength(n, t) : 0);
+  }
+
+  // A judgement can fall between frames or before the current autoplay frame.
+  // Sample the line at that instant without moving the live chart backwards.
+  function feedbackPos(chart, n, t, view, travelling) {
+    const pose = Object.create(chart.lines[n.line]);
+    pose.update(t);
+    return projectNote(pose, n, view, travelling ? pose.noteOffset(n, t) : 0, 0);
+  }
+
+  function projectNote(line, n, view, offset, length) {
     const cx = view.cx + line.x * view.halfW;
     const cy = view.cy + line.y * view.halfH;
     const side = n.above ? -1 : 1;                            // 屏幕向下为正
     const height = C.H_UNIT * view.h;
-    const offset = line.noteOffset(n, t, floor);
     const ly = side * offset * height;
     const lx = n.positionX * (C.W_UNIT * view.w);
     const a = -line.rot * Math.PI / 180;
@@ -68,7 +79,7 @@
     // [ly ] = [ sa   ca ] [dy]  的逆
     const dx = lx * ca + ly * sa;
     const dy = -lx * sa + ly * ca;
-    const tail = n.type === T.HOLD ? side * line.holdLength(n, t) * height : 0;
+    const tail = side * length * height;
     const x = cx + dx, y = cy + dy;
     return { x, y, offset, tail, tailX: x + tail * sa, tailY: y + tail * ca, rot: line.rot, alpha: line.alpha, line };
   }
@@ -413,6 +424,7 @@
   root.PhiRender = {
     Render: Render,
     notePos: notePos,
+    feedbackPos: feedbackPos,
     hexA: hexA
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -47,12 +47,36 @@
     if (match.error) throw Error(match.name + '：' + match.error);
     return match;
   }
+  function packageOffset(value) {
+    if (value === undefined) return 0;
+    const raw = String(value).trim();
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw) || !Number.isFinite(Number(raw)))
+      throw Error('谱包音频偏移必须是有限秒数');
+    return Number(raw);
+  }
   function parse(selected, meta, parsers = {json:root.PhiJSON, rpe:root.PhiRPE, pec:root.PhiPEC}) {
     const parser = parsers[selected.format];
     if (!parser) throw Error(labels[selected.format] + ' 解析器未加载，请刷新页面重试');
-    return parser.parse(selected.source.trimStart(), meta);
+    const delta = packageOffset(meta?.packageOffset);
+    const chart = parser.parse(selected.source.trimStart(), meta);
+    if (!delta) return chart;
+    // Phira game.rs: chart time = music time - (chart.offset + info.offset).
+    // The format parsers already account for chart.offset. Shift timestamps,
+    // not durations or scroll distances, into the existing audio time domain.
+    for (const line of chart.lines) {
+      for (const note of line.notes) note.time += delta;
+      for (const key of ['moves','rotates','alphas','scrollEvents']) {
+        for (const event of line[key] || []) {
+          event.startTime += delta;
+          event.endTime += delta;
+        }
+      }
+    }
+    chart.meta.offset = (chart.meta.offset ?? 0) + delta;
+    chart.duration = Math.max(0, chart.duration + delta);
+    return chart;
   }
-  const api = {inspect, select, parse, labels};
+  const api = {inspect, select, parse, labels, packageOffset};
   root.PhiChartFormat = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window === 'undefined' ? globalThis : window);

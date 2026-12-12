@@ -315,7 +315,7 @@
     S.state = 'loading';
     show('game');
     $('#hudDiff').textContent = m.diff + ' · 载入中';
-    const phira = rendererMode === 'phira' && window.PhiPhiraRender;
+    const phira = rendererMode === 'phira' && E.PhiraChart && window.PhiPhiraRender;
     if (document.documentElement.setAttribute) document.documentElement.setAttribute('data-renderer',phira ? 'phira' : 'classic');
     S.render = phira ? new phira.Render($('#game')) : new R.Render($('#game'));
     S.render.resize();
@@ -375,7 +375,7 @@
         if(round!==S.round) return;
         chart=window.PhiChartFormat.parse({source,format:local.format},m);
       } else chart = local ? local.chart : CH.make(id);
-      S.chart = new E.Chart(chart);
+      S.chart = phira && S.render instanceof phira.Render ? new E.PhiraChart(chart) : new E.Chart(chart);
       if (file) {
         const decoding = S.audio.startFileTrack(file, m.bpm);
         if (document.hidden) { S.hiddenPause = true; S.audio.pause(); }
@@ -486,26 +486,33 @@
       const n = ev.note;
       const st = JUDGE_STYLE[ev.grade] || JUDGE_STYLE.miss;
 
-      // 位置：用当前时间反算 note 屏幕点
+      if ('fx' in ev) {
+        if (ev.fx === 'hit' || ev.fx === 'bad') {
+          const bad = ev.fx === 'bad';
+          const point = R.feedbackPos(S.chart, n, ev.at, rn.view, bad);
+          if (bad) rn.badFx(point.x, point.y, point.rot, n);
+          else rn.hitFx(point.x, point.y, ev.grade);
+        }
+        if (ev.sound && !S.audio?.phiraHit?.(n.type)) {
+          S.audio?.sfx?.(n.type === 4 ? 'flick' : 'tap');
+        }
+        continue;
+      }
+      // Classic feedback follows its original flight-position calculation.
       const p = R.notePos(S.chart, n, Math.max(t, n.time), rn.view);
       rn.burst(p.x, p.y, st.color, ev.grade === 'perfect');
 
       rn.judgeText = { text: st.text, t: 0, color: st.color };
       if (ev.grade === 'perfect' || ev.grade === 'good') rn.comboPop = 1;
 
-      const skinnedHit = (ev.grade === 'perfect' || ev.grade === 'good') &&
-        window.PhiPhiraRender && rn instanceof window.PhiPhiraRender.Render &&
-        S.audio?.phiraHit?.(n.type);
-      if (!skinnedHit && S.audio && S.audio.sfx) {
+      if (S.audio && S.audio.sfx) {
         if (ev.grade === 'perfect') S.audio.sfx('perfect');
         else if (ev.grade === 'good') S.audio.sfx('tap');
         else if (ev.grade === 'miss') S.audio.sfx('miss');
         else S.audio.sfx('tap');
       }
-      // 实时分数
-      const res = S.chart.result();
-      S.score = res.score;
     }
+    S.score = S.chart.result().score;
   }
 
   /* ---------- 结算 ---------- */
@@ -566,6 +573,7 @@
   /* ---------- 输入 ---------- */
   function pauseGame() {
     if (S.state !== 'playing') return;
+    S.chart?.clearHeldInputs?.();
     S.state = 'paused';
     S.audio.pause();
     $('#pauseMask').classList.add('on');
@@ -585,7 +593,9 @@
 
     function pos(ev) {
       const r = cv.getBoundingClientRect();
-      return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+      const v = S.render.view;
+      return { x: (ev.clientX - r.left) * v.w / (r.width || v.w),
+               y: (ev.clientY - r.top) * v.h / (r.height || v.h) };
     }
 
     cv.addEventListener('pointerdown', function (ev) {
@@ -804,6 +814,7 @@
       if (document.hidden) {
         if ((S.state === 'playing' || S.state === 'loading') && !S.hiddenPause) {
           S.hiddenPause = true;
+          S.chart?.clearHeldInputs?.();
           if (S.audio && S.audio.pause) S.audio.pause();
         }
         return;

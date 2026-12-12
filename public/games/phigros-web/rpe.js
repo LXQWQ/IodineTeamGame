@@ -1,4 +1,4 @@
-/* RPE 160 -> the browser player's chart definition. */
+/* RPE 160/170 base gameplay -> the browser player's chart definition. */
 (function (root) {
   'use strict';
   const types = [0, 1, 3, 4, 2]; // RPE: tap, hold, flick, drag
@@ -80,7 +80,7 @@
     let chart;
     try { chart = JSON.parse(text.replace(/^\uFEFF/, '')); } catch (_) { fail('不是有效的 JSON 文本'); }
     const m = chart?.META;
-    if (m?.RPEVersion !== 160) fail('不支持的 RPEVersion：' + (m?.RPEVersion ?? '缺失') + '（目前支持 160）');
+    if (![160, 170].includes(m?.RPEVersion)) fail('不支持的 RPEVersion：' + (m?.RPEVersion ?? '缺失') + '（目前支持 160、170）');
     const offset = num(m.offset ?? 0, 'META.offset') / 1000;
     const timer = clock(chart.BPMList, offset), warn = new Set();
     let total = 0, duration = Math.max(0, num(m.duration ?? 0, 'META.duration'));
@@ -140,7 +140,7 @@
     });
     if (!total) fail('谱面没有可判定音符');
     return { meta: { title: m.name || 'RPE Chart', artist: m.composer || '', charter: m.charter || '',
-      level: m.level || '', ...metadata, source: 'RPE 160', bpm: timer.bpm, offset },
+      level: m.level || '', ...metadata, source: 'RPE ' + m.RPEVersion, bpm: timer.bpm, offset },
       duration, lines, warnings: Array.from(warn) };
   }
   const api = { parse };

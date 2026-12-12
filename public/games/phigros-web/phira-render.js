@@ -5,6 +5,23 @@
   const dir = './skins/phira-0.8.3/', names = ['click', 'drag', 'flick', 'hold'];
   const required = [...names, ...names.map(n => n + '_mh'), 'hit_fx'];
   let atlas, background, pending;
+  const shades = new WeakMap();
+  function tinted(img, rgb) {
+    if (!root.document) return img;
+    let colors = shades.get(img);
+    if (!colors) shades.set(img, colors = new Map());
+    if (!colors.has(rgb)) {
+      const cv = root.document.createElement('canvas');
+      cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+      const c = cv.getContext('2d');
+      c.drawImage(img, 0, 0);
+      c.globalCompositeOperation = 'multiply';
+      c.fillStyle = rgb; c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'destination-in'; c.drawImage(img, 0, 0);
+      colors.set(rgb, cv);
+    }
+    return colors.get(rgb);
+  }
   function load(src) {
     return new Promise((resolve, reject) => {
       const im = new root.Image();
@@ -64,7 +81,7 @@
       const unit = v.w * .077 / 998, margin = v.w * .13;
       for (const n of notes) {
         const line = chart.lines[n.line], hold = n.type === T.HOLD, dt = n.time-t;
-        if ((n.state === 2 && n.judge === 'miss') || (!line.scroll && dt > 2.6)) continue;
+        if ((!hold && n.state !== 0) || (n.state === 2 && n.judge === 'miss') || (!line.scroll && dt > 2.6)) continue;
         if (hold ? ((line.scroll && n.speed === 0) || t >= n.endTime()) :
             (dt < -.18 || (line.scroll && n.state === 1))) continue;
         const p = base.notePos(chart,n,t,v,floors[n.line]);
@@ -83,7 +100,7 @@
           if (p.tail > 0) c.scale(1,-1);
           if (length>0) c.drawImage(img,0,cap,iw,ih-2*cap, -w/2,-length,w,length);
           c.drawImage(img,0,0,iw,cap, -w/2,-length-h,w,h);
-          c.drawImage(img,0,ih-cap,iw,cap, -w/2,0,w,h);
+          if (dt > 0) c.drawImage(img,0,ih-cap,iw,cap, -w/2,0,w,h);
         } else {
           if (!n.above) c.scale(1,-1);
           c.drawImage(img,-w/2,-ih*unit/2,w,ih*unit);
@@ -91,17 +108,42 @@
         c.restore();
       }
     }
-    burst(x,y,color,big) {
-      if (!atlas) return super.burst(x,y,color,big);
-      this.rings.push({x,y,life:0,max:.5,big});
+    hitFx(x,y,grade) {
+      if (grade !== 'perfect' && grade !== 'good') return;
+      const squares = Array.from({length:4}, () => {
+        const angle = Math.random()*2*Math.PI;
+        return {dx:Math.cos(angle),dy:Math.sin(angle),speed:2.5*(1-.1*Math.random()),size:1-.3*Math.random()};
+      });
+      this.rings.push({x,y,life:0,max:.5,grade,squares});
+    }
+    badFx(x,y,rot,note) {
+      if (note.type !== T.HOLD) this.rings.push({x,y,rot,life:0,max:.5,bad:note.type});
     }
     drawFx() {
       if (!atlas) return super.drawFx();
       const c=this.ctx, img=atlas.hit_fx, fw=img.naturalWidth/8, fh=img.naturalHeight/7;
       for (const fx of this.rings) {
+        const k=fx.life/fx.max;
+        c.save();
+        if (fx.bad) {
+          const sprite=atlas[fx.bad===T.FLICK?'flick':fx.bad===T.DRAG?'drag':'click'];
+          const unit=this.view.w*.077/998, w=sprite.naturalWidth*unit, h=sprite.naturalHeight*unit;
+          c.translate(fx.x,fx.y); c.rotate(fx.rot*Math.PI/180); c.globalAlpha=1-k;
+          c.drawImage(tinted(sprite,'#6c4343'),-w/2,-h/2,w,h);
+          c.restore(); continue;
+        }
+        const perfect=fx.grade==='perfect', rgb=perfect?'#ffec9f':'#b4e1ff';
+        c.globalAlpha=(perfect?225:235)/255*(k<.5?1-.6*k:1.4*(1-k));
         const frame=Math.max(0,Math.min(55,Math.floor(fx.life/fx.max*56)));
-        const w=this.view.w*.115*(fx.big ? 1 : .85)*.9;
-        c.drawImage(img,(frame%8)*fw,Math.floor(frame/8)*fh,fw,fh,fx.x-w/2,fx.y-w/2,w,w);
+        const scale=this.view.halfW, w=.9*scale/5;
+        c.drawImage(tinted(img,rgb),(frame%8)*fw,Math.floor(frame/8)*fh,fw,fh,fx.x-w/2,fx.y-w/2,w,w);
+        c.fillStyle=rgb;
+        for (const s of fx.squares) {
+          const t=Math.min(fx.life,s.speed/6), dist=(s.speed*t-3*t*t)*scale;
+          const size=.9*scale/44*s.size;
+          c.fillRect(fx.x+s.dx*dist-size/2,fx.y+s.dy*dist-size/2,size,size);
+        }
+        c.restore();
       }
     }
     drawHud(combo,judgeText,score,options={}) {

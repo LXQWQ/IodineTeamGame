@@ -28,7 +28,8 @@ test('real atlas geometry, shared retry, rotated Hold/MH, FX frames and HUD', as
     const chart=new globalThis.PhiEngine.Chart({duration:4,lines:[{notes:[note(3,1,true),note(3,2,false),note(4,2,true)]}]});
     chart.lines[0].rot=90;rn.drawNotes(chart,1,{});
     const drawn=name=>calls.filter(([fn,im])=>fn==='drawImage'&&im.name===name);
-    assert.deepEqual(drawn('hold.png').map(x=>x.slice(2,6)),[[0,50,1000,1000],[0,0,1000,50],[0,1050,1000,50]]);
+    // nomo's holdKeepHead defaults to false: at onset only the body and tail remain.
+    assert.deepEqual(drawn('hold.png').map(x=>x.slice(2,6)),[[0,50,1000,1000],[0,0,1000,50]]);
     assert.deepEqual(drawn('hold_mh.png').map(x=>x.slice(2,6)),[[0,130,1150,990],[0,0,1150,130],[0,1120,1150,130]]);
     assert.equal(drawn('flick_mh.png').length,1);
     const p=globalThis.PhiRender.notePos(chart,chart.notes[1],1,rn.view);
@@ -36,7 +37,9 @@ test('real atlas geometry, shared retry, rotated Hold/MH, FX frames and HUD', as
     assert(calls.some(([fn,x])=>fn==='rotate'&&x===Math.PI/2));
     assert(calls.some(([fn,x,y])=>fn==='scale'&&x===1&&y===-1));
     assert.equal(drawn('hold_mh.png')[0][9],Math.abs(p.tail));
-    rn.burst(100,150,'#fff',true);rn.updateFx(.25);rn.drawFx();
+    rn.hitFx(100,150,'perfect'); assert.equal(rn.rings[0].squares.length,4);
+    rn.hitFx(100,150,'miss'); assert.equal(rn.rings.length,1);
+    rn.updateFx(.25);rn.drawFx();
     assert.deepEqual(drawn('hit_fx.png')[0].slice(2,6),[500,375,125,125]);
     rn.drawHud(4,null,123,{auto:true,chart,t:2});
     assert(calls.some(([fn,s])=>fn==='fillText'&&s==='0000123'));
