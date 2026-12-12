@@ -79,3 +79,25 @@ test('classic constructor keeps old tap thresholds and event contract',()=>{
  const c=new E.Chart({lines:[{notes:[note(N.TAP)]}]});assert.deepEqual(down(c,.79),[]);
  const [e]=down(c,.95);assert.equal(e.grade,'perfect');assert.equal('fx' in e,false);
 });
+test('each physical press hits one tap in a chord, independent of key order',()=>{
+  const c=make(note(N.TAP,1,0,-4),note(N.TAP,1,0,4));
+  assert.equal(c.key('down','KeyK',1).length,1);
+  assert.deepEqual(c.key('down','KeyK',1),[]);
+  assert.equal(c.key('down','KeyD',1).length,1);
+  assert.equal(c.result().score,1000000);
+});
+test('another hand can tap during a hold but cannot sustain the released hold',()=>{
+  const c=make(note(N.HOLD,1,1),note(N.TAP,1.3));
+  assert.ok(c.key('down','KeyF',1)[0].holdStart);
+  assert.equal(c.key('down','KeyJ',1.3)[0].grade,'perfect');
+  c.key('up','KeyF',1.4);
+  assert.equal(c.tick(1.46,false).find(e=>e.holdEnd)?.grade,'miss');
+  assert(c.keys.has('KeyJ'));assert.equal(c.counts.perfect,1);
+  c.clearHeldInputs();assert.equal(c.keys.size,0);
+});
+test('overlapping holds keep separate owners and each tail scores once',()=>{
+  const c=make(note(N.HOLD,1,1),note(N.HOLD,1,1.5));
+  c.key('down','KeyD',1);c.key('down','KeyK',1);
+  c.tick(2,false);c.key('up','KeyD',2);c.tick(2.5,false);
+  assert.equal(c.counts.perfect,2);assert.equal(c.judged,2);
+});

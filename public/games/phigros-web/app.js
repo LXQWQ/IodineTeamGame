@@ -263,6 +263,7 @@
 
   /* ---------- 开始 ---------- */
   function endRound() {
+    S.chart?.clearHeldInputs?.();
     S.round++;
     if (S.frame !== null) cancelAnimationFrame(S.frame);
     S.frame = null;
@@ -639,8 +640,20 @@
     cv.addEventListener('pointercancel', up);
     cv.addEventListener('pointerleave', up);
 
-    // 键盘：空格暂停、R 重开、Esc 返回
+    const hitCodes = new Set(['KeyD','KeyF','KeyJ','KeyK']);
+    function editing(target) {
+      return target?.isContentEditable || target?.closest?.('input,textarea,select,[role="textbox"]');
+    }
     window.addEventListener('keydown', function (ev) {
+      if (ev.defaultPrevented || ev.isComposing || ev.ctrlKey || ev.metaKey || ev.altKey || editing(ev.target)) return;
+      if (hitCodes.has(ev.code)) {
+        if (S.state !== 'playing' || S.auto || S.hiddenPause || document.hidden || !S.chart?.key) return;
+        ev.preventDefault();
+        if (ev.repeat) return;
+        const t=S.audio.now();
+        if (t>=0) handleEvents(S.chart.key('down',ev.code,t),t);
+        return;
+      }
       if (ev.repeat) return;
       if (S.state === 'playing' && (ev.code === 'Space' || ev.code === 'Escape')) {
         ev.preventDefault();
@@ -654,6 +667,12 @@
         startTrack(S.trackId);
       }
     });
+    window.addEventListener('keyup', function (ev) {
+      if (!hitCodes.has(ev.code) || S.state!=='playing' || !S.chart?.key) return;
+      const t=S.audio.now();
+      handleEvents(S.chart.key('up',ev.code,t),t);
+    });
+    window.addEventListener('blur', () => S.chart?.clearHeldInputs?.());
   }
 
   /* ---------- 按钮 ---------- */
@@ -701,6 +720,7 @@
     $('#startFeatured').addEventListener('click', function () { startTrack(featuredId()); });
     $('#btnPause').addEventListener('click', pauseGame);
     $('#btnAuto').addEventListener('click', function () {
+      S.chart?.clearHeldInputs?.();
       S.auto = !S.auto;
       if (S.auto) S.usedAuto = true;
       this.classList.toggle('on', S.auto);

@@ -16,14 +16,15 @@
       this.scan = 0;
       this.autoIndex = 0;
     }
-    clearHeldInputs() { this.contacts.clear(); this.keys.clear(); }
+    clearHeldInputs() { this.contacts.clear(); this.keys.clear(); this.armed.clear(); }
     _lines(t) { for (const l of this.lines) l.update(t); }
     _dist(n,p) {
       const u=this.toLocal(this.lines[n.line],p.x,p.y,p.view).u;
       return Math.abs(u-n.positionX)*E.CONST.W_UNIT*2;
     }
     _touching(n) {
-      if (this.keys.size) return true;
+      if (n.type===N.HOLD && typeof n.holdKey==='string') return this.keys.has(n.holdKey);
+      if (n.type!==N.HOLD && this.keys.size) return true;
       for (const p of this.contacts.values()) if (this._dist(n,p)<=MAX_X) return true;
       return false;
     }
@@ -121,12 +122,19 @@
     key(phase,code,t) {
       const out=[];
       if (!Number.isFinite(t)) return out;
-      if (phase==='up') {this.keys.delete(code);return out;}
+      if (phase==='up') {
+        if (this.keys.delete(code)) for (const [n,h] of this.holds) {
+          if (n.holdKey===code && !Number.isFinite(h.up)) h.up=t;
+        }
+        return out;
+      }
       if (phase!=='down'||this.keys.has(code)) return out;
       this.keys.add(code);this._lines(t);
+      for (const [n,h] of this.holds) if (n.holdKey===code) h.up=Infinity;
       for (let i=this.scan;i<this.notes.length;i++) {
         const n=this.notes[i];
         if (n.state||!(n.type===N.TAP||n.type===N.HOLD)) continue;
+        if (t-n.time>BAD+EPS) continue;
         const dt=Math.abs(t-n.time);
         if (dt<=(n.type===N.TAP?BAD:GOOD)+EPS) {
           const grade=dt<=PERFECT+EPS?'perfect':dt<=GOOD+EPS?'good':'bad';
